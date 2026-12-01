@@ -15,7 +15,7 @@ import uuid
 def render(lock, node, namespace, token):
     probe = lock['test_images']['proc_transfer_probe']
     public = probe['distribution'] == 'public-registry'
-    if lock['schema_version'] != 1 or lock.get('build_profile') != 'proc-sysfs-fuse-v1' or probe['distribution'] not in ('public-registry', 'local-archive-import-only') or probe['anonymous_pull_verified'] is not public:
+    if lock['schema_version'] != 1 or lock.get('build_profile') != 'sysbox-compat-v1' or probe['distribution'] not in ('public-registry', 'local-archive-import-only') or probe['anonymous_pull_verified'] is not public:
         raise ValueError('unverified probe distribution')
     if probe['bubblewrap'] != '0.12.0' or probe['uid'] != 1001 or probe['gid'] != 1001 or not re.fullmatch('sha256:[0-9a-f]{64}', probe['oci_digest']):
         raise ValueError('unsupported probe')

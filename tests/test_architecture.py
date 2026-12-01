@@ -11,10 +11,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 import test_build as fixtures
-import test_proc_transfer as proc_fixtures
+import test_sysbox_compat as proc_fixtures
 
 build, stage, reuse, publish = fixtures.build, fixtures.stage, fixtures.reuse, fixtures.publish
-proc = build.proc_transfer
+proc = build.sysbox_compat
 ROOT = fixtures.ROOT
 clients = fixtures.load('install_test_tools')
 combine = fixtures.load_release('combine_inputs')

@@ -13,12 +13,12 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'build'))
-import proc_transfer as p
+import sysbox_compat as p
 
 
 class Integration(unittest.TestCase):
     def setUp(self):
-        self.lock = p.load_lock(ROOT / 'build/proc-transfer.lock.json')
+        self.lock = p.load_lock(ROOT / 'build/sysbox-compat.lock.json')
         self.versions = json.loads((ROOT / 'versions.lock.json').read_text())
 
     def load(self, lock):
@@ -81,6 +81,10 @@ class Integration(unittest.TestCase):
         (root / 'patches/proc-transfer.patch').write_text('\n'.join('+++ b/' + name for name in changed) + '\nconst procPidfdThread = 0x80\nSYSBOX_PROC_TRANSFER_HELPER WithChildReaperGuard NotifIDValid')
         (root / 'helper/sysfs-mount-helper.c').write_text('sysfs-transfer: 7 requester Network; 10 requester thread pidfd; 200/201; supported sysfs flags; /tmp')
         (root / 'patches/sysfs-transfer.patch').write_text('\n'.join('+++ b/' + name for name in sorted(p.SYSFS_PATCH_PATHS)) + '\nSYSBOX_SYSFS_TRANSFER_HELPER CaptureSysfsPolicy WithChildReaperGuard')
+        (root / 'helper/fuse-mount-lookup.h').write_text('fixture header')
+        for patch_name, paths in p.STANDARD_PATCH_PATHS.items():
+            (root / 'patches' / patch_name).write_text(''.join(
+                f'diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n' for name in sorted(paths)))
         manifest['source_sha256'] = {name: p.sha256(root / name) for name in p.PRODUCTION_INPUTS}
         (root / 'build/sources.lock.json').write_text(json.dumps(manifest))
         return manifest
@@ -114,8 +118,8 @@ class Integration(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, expected): p.verify_manifest(root, self.versions)
 
     def test_candidate_updater_checks_baseline_actual_bytes_and_preserves_full_inventory(self):
-        updater = OperatorContracts.module('updater', 'scripts/update_proc_transfer.py')
-        for change in ('tests-only', 'helper', 'patch', 'missing-required', 'fuse-pin', 'source-hash', 'contract', 'sysfs-helper', 'sysfs-patch', 'unknown-production', 'missing-oracle', 'missing-oracle-test'):
+        updater = OperatorContracts.module('updater', 'scripts/update_sysbox_compat.py')
+        for change in ('tests-only', 'helper', 'patch', 'missing-required', 'fuse-pin', 'source-hash', 'contract', 'sysfs-helper', 'sysfs-patch', 'fuse-header', 'cilium-patch', 'unknown-production', 'missing-oracle', 'missing-oracle-test'):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as work:
                 root = Path(work); source = root / 'source'; source.mkdir()
                 manifest = self.fixture(source)
@@ -124,7 +128,7 @@ class Integration(unittest.TestCase):
                 baseline = copy.deepcopy(self.lock)
                 baseline['input_sha256'] = p.inventory(source)
                 project = root / 'project'; (project / 'build').mkdir(parents=True)
-                (project / 'build/proc-transfer.lock.json').write_text(json.dumps(baseline))
+                (project / 'build/sysbox-compat.lock.json').write_text(json.dumps(baseline))
                 versions = root / 'versions.json'; versions.write_text(json.dumps(self.versions))
                 # Change real bytes AND refresh upstream hashes: old updater
                 # accepted this production drift. Baseline must still reject it.
@@ -132,6 +136,7 @@ class Integration(unittest.TestCase):
                           'tests-only': 'tests/runtime/verify.c', 'missing-required': 'tests/runtime/verify.c',
                           'fuse-pin': 'tests/runtime/verify.c', 'source-hash': 'tests/runtime/verify.c',
                           'contract': 'tests/runtime/verify.c', 'sysfs-helper': 'helper/sysfs-mount-helper.c',
+                          'fuse-header': 'helper/fuse-mount-lookup.h', 'cilium-patch': 'patches/cilium-bpf-lab.patch',
                           'sysfs-patch': 'patches/sysfs-transfer.patch', 'unknown-production': 'tests/runtime/verify.c',
                           'missing-oracle': 'tests/runtime/sysfs_oracle.py',
                           'missing-oracle-test': 'tests/static/test_sysfs_oracle.py'}[change]
@@ -162,14 +167,17 @@ class Integration(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, 'production input|required inputs|component revision|manifest hash|build contract'): updater.main()
                         self.assertFalse(output.exists())
                     request.assert_called_once_with(p.archive_url(revision), timeout=120)
-                self.assertEqual(json.loads((project / 'build/proc-transfer.lock.json').read_text()), baseline)
+                self.assertEqual(json.loads((project / 'build/sysbox-compat.lock.json').read_text()), baseline)
 
-    def test_approved_production_inputs_remain_previous_reviewed_baseline(self):
-        expected = {'helper/proc-mount-helper.c': '78444175cb3e046093442db8e5cad116c2310d4c4879a26d05ec0ba386217208',
+    def test_production_inputs_match_reviewed_standard_release(self):
+        expected = {'helper/proc-mount-helper.c': 'aba64dfae89810f9ba08de7c94f1aae5745c26821446db81de7528f719d6e3fb',
                     'patches/proc-transfer.patch': 'd7a6b3962fe4d58eeed0537660f226d3542bccb71dc0c29c8069b5d61fe88838',
-                    'helper/sysfs-mount-helper.c': 'cde00c750f1c89f9b61f0e036a39c489510a2fa89594d124635938b88ce2bd54',
-                    'patches/sysfs-transfer.patch': '6880096cc27c9709621f7125786a4f7d4c1234bff2109a35c008cca3711ab3de'}
-        self.assertEqual({name: self.lock['input_sha256'][name] for name in expected}, expected)
+                    'helper/sysfs-mount-helper.c': '1c0319b8e9ab67418a70c579ba880772ae00cb15b0bda0d1b26fafdfe2e3760b',
+                    'helper/fuse-mount-lookup.h': '6f77ae66c662c511bddadbf487f5c4f652433f4f4f8f1522c8ae6fe7985ef930',
+                    'patches/sysfs-transfer.patch': '6880096cc27c9709621f7125786a4f7d4c1234bff2109a35c008cca3711ab3de',
+                    'patches/fuse-overlay-mount.patch': 'bd2f4c1a737af8610bba37131d8e9755121e5df9fc145b68fa6ab049958ea4b6',
+                    'patches/cilium-bpf-lab.patch': 'e106bdcd1b6df1ea528ab0e9cbbdcf3591c1eb1379ab93947db4fae8240e1da9'}
+        self.assertEqual({name: self.lock['input_sha256'][name] for name in p.PRODUCTION_INPUTS}, expected)
 
 
     def test_fixed_builder_selects_proc_regressions_and_inventories_without_upstream_recipe(self):
@@ -179,8 +187,8 @@ class Integration(unittest.TestCase):
         # Load only this function: importing assemble would read /work inputs.
         tree = ast.parse((ROOT / 'build/assemble.py').read_text())
         function = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'build_validation')
-        for oracle_failure in (False, True):
-            with self.subTest(oracle_failure=oracle_failure), tempfile.TemporaryDirectory() as work:
+        for failure in (None, 'oracle', 'missing', 'skipped'):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as work:
                 root = Path(work); source = root / 'source'; source.mkdir(); self.fixture(source)
                 for name in p.REQUIRED - set(p.inventory(source)):
                     path = source / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text('fixture')
@@ -189,7 +197,7 @@ class Integration(unittest.TestCase):
                 oracle = ("FUSE_VIEW = 'devices/virtual/net'\n"
                           "def check_fresh_network(): return ('class/net', FUSE_VIEW)\n"
                           "def check_fuse_network(): return (FUSE_VIEW,)\n")
-                if oracle_failure:
+                if failure == 'oracle':
                     oracle = 'def check_network(): return ()\n'
                 (source / 'tests/runtime/sysfs_oracle.py').write_text(oracle)
                 callers = {
@@ -226,19 +234,32 @@ class Integration(unittest.TestCase):
                     if 'test_sysfs_oracle.py' in args:
                         return subprocess.run([sys.executable, *args[1:]], **kwargs)
                     if args[0] == 'cc': Path(args[-1]).write_bytes(elf)
+                    if args[:2] == ['go', 'test'] and '-run' in args:
+                        pattern = args[args.index('-run') + 1]
+                        if pattern.startswith('^(Test'):
+                            names = pattern[2:-2].split('|')
+                            status = 'SKIP' if failure == 'skipped' else 'PASS'
+                            if failure == 'missing': names = names[1:]
+                            return subprocess.CompletedProcess(args, 0, stdout=''.join(
+                                f'--- {status}: {name} (0.00s)\n' for name in names), stderr='')
                     return subprocess.CompletedProcess(args, 1 if args[0].endswith('mount-helper') else 0,
                                                        stdout='', stderr=(b'sysfs-transfer:' if 'sysfs' in args[0] else b'proc-transfer:') if args[0].endswith('mount-helper') else '')
                 namespace = {'OUT': root, 'Path': lambda value: ROOT / Path(value).relative_to('/work/project'),
-                             'LOCK': {'architecture': 'amd64'}, 'proc_transfer': p, 'integration_record': {'lock': self.lock},
+                             'LOCK': {'architecture': 'amd64'}, 'sysbox_compat': p, 'integration_record': {'lock': self.lock},
+                             'FS_TAGS': 'netgo osusergo', 'RUNC_TAGS': 'seccomp apparmor idmapped_mnt netgo osusergo',
                              'stable_json': json.dumps, 'subprocess': SimpleNamespace(run=command),
                              'shutil': SimpleNamespace(copy2=copy, copytree=shutil.copytree)}
                 exec(compile(ast.Module(body=[function], type_ignores=[]), 'build/assemble.py', 'exec'), namespace)
-                if oracle_failure:
+                if failure:
                     with self.assertRaisesRegex(RuntimeError, 'selected upstream regression failed'):
                         namespace['build_validation'](source, root / 'components', {'GOFLAGS': '-mod=readonly'})
                     results = json.loads((root / 'validation/upstream-results.json').read_text())
                     self.assertEqual(results[-1]['status'], 'failed')
-                    self.assertIn('test_sysfs_oracle.py', results[-1]['command'])
+                    if failure == 'oracle':
+                        self.assertIn('test_sysfs_oracle.py', results[-1]['command'])
+                    else:
+                        self.assertIn({'missing': 'not-selected', 'skipped': 'skipped'}[failure],
+                                      results[-1]['tests'].values())
                     self.assertFalse((root / 'validation/artifacts.lock.json').exists())
                     continue
                 namespace['build_validation'](source, root / 'components', {'GOFLAGS': '-mod=readonly'})
@@ -252,7 +273,7 @@ class Integration(unittest.TestCase):
                 python_checks = [args for args, _ in commands if args[0] == 'python3']
                 self.assertEqual([args[args.index('-p')+1] for args in python_checks if '-p' in args],
                                  ['test_lifecycle.py', 'test_proc_verifier.py', 'test_sysfs.py', 'test_sysfs_oracle.py'])
-                self.assertEqual(len(commands), 19)
+                self.assertEqual(len(commands), 22)
                 self.assertTrue(any('./sysfstransfer' in args for args, _ in commands))
                 for args, kwargs in commands:
                     self.assertFalse(any(value.endswith('scripts/build.py') for value in args))
@@ -282,10 +303,13 @@ class Integration(unittest.TestCase):
                                 path.write_bytes(original)
                 launcher.verify_artifacts(validation)
                 self.assertEqual(record['revision'], self.lock['revision'])
-                self.assertEqual(record['source_lock_sha256'], p.sha256(ROOT / 'build/proc-transfer.lock.json'))
+                self.assertEqual(record['source_lock_sha256'], p.sha256(ROOT / 'build/sysbox-compat.lock.json'))
                 results = json.loads((root / 'validation/upstream-results.json').read_text())
-                self.assertEqual(len(results), 13)
+                self.assertEqual(len(results), 16)
                 self.assertTrue(all(result['status'] == 'passed' for result in results))
+                selected = {name for result in results for name in result.get('tests', {})}
+                self.assertTrue({'TestFuseOverlayMountAncestry', 'TestCiliumJITProbeReply',
+                                 'TestCiliumNotificationsByDefault'} <= selected)
 
     def test_full_inventory_detects_changed_missing_and_extra_files(self):
         targets = ('helper/proc-mount-helper.c', 'tests/runtime/sysfs_oracle.py',
@@ -322,8 +346,10 @@ class Integration(unittest.TestCase):
             self.assertEqual((root / 'target').read_text(), 'different\nold\nlast\n')
             (root / 'target').write_text('first\nold\nlast\n')
             (integration / 'patches/sysfs-transfer.patch').write_text('--- a/target\n+++ b/target\n@@ -1,3 +1,3 @@\n first\n-new\n+sysfs\n last\n')
+            (integration / 'patches/fuse-overlay-mount.patch').write_text('--- a/target\n+++ b/target\n@@ -1,3 +1,3 @@\n first\n-sysfs\n+fuse\n last\n')
+            (integration / 'patches/cilium-bpf-lab.patch').write_text('--- a/target\n+++ b/target\n@@ -1,3 +1,3 @@\n first\n-fuse\n+cilium\n last\n')
             p.apply_patch(root, integration)
-            self.assertEqual((root / 'target').read_text(), 'first\nsysfs\nlast\n')
+            self.assertEqual((root / 'target').read_text(), 'first\ncilium\nlast\n')
 
     def test_patch_dry_run_failure_prevents_application_and_fuzz_is_zero(self):
         with mock.patch.object(p.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'patch')) as command:
@@ -332,17 +358,23 @@ class Integration(unittest.TestCase):
             self.assertIn('--fuzz=0', command.call_args.args[0])
             self.assertIn('--dry-run', command.call_args.args[0])
 
-    def image_archive(self, work, *, uid=0, mismatch=False, test_helper=False):
-        values = {'sysbox-fs': b'fs', 'proc-mount-helper': b'helper', 'sysfs-mount-helper': b'sysfs-helper', 'supervisor': b'supervisor'}
+    def image_archive(self, work, *, uid=0, mismatch=False, test_helper=False, runc_missing=False, runc_arch='amd64', runc_wrong_hash=False):
+        runc = bytearray(20)
+        runc[:6] = b'\x7fELF\x02\x01'
+        runc[18:20] = p.ELF_MACHINES[runc_arch].to_bytes(2, 'little')
+        values = {'sysbox-fs': b'fs', 'proc-mount-helper': b'helper', 'sysfs-mount-helper': b'sysfs-helper',
+                  'supervisor': b'supervisor', 'sysbox-runc': bytes(runc)}
         hashes = {name: hashlib.sha256(data).hexdigest() for name, data in values.items()}
         metadata = {'binary_sha256': hashes, 'supervisor_sha256': hashes['supervisor'],
-                    'proc_transfer': {'build_profile': p.BUILD_PROFILE, 'output_sha256': {name: hashes[name] for name in p.PRODUCTION_BINARIES}}}
+                    'sysbox_compat': {'build_profile': p.BUILD_PROFILE, 'output_sha256': {name: hashes[name] for name in p.PRODUCTION_BINARIES}}}
         layer = io.BytesIO()
         with tarfile.open(fileobj=layer, mode='w') as tf:
-            names = ['rootfs/usr/local/bin/sysbox-fs'] + ['rootfs/usr/local/lib/containers/sysbox-fs/' + name for name in values]
+            names = ['rootfs/usr/local/bin/sysbox-fs'] + ['rootfs/usr/local/lib/containers/sysbox-fs/' + name for name in values if name != 'sysbox-runc']
+            if not runc_missing: names.append('rootfs/usr/local/bin/sysbox-runc')
             if test_helper: names.append('rootfs/usr/local/lib/containers/sysbox-fs/' + (test_helper if isinstance(test_helper, str) else 'helper-checkpoint'))
             for name in names:
                 data = b'bad' if mismatch else values.get(Path(name).name, b'test')
+                if runc_wrong_hash and name.endswith('/sysbox-runc'): data += b'other'
                 member = tarfile.TarInfo(name); member.uid = uid; member.mode = 0o755; member.size = len(data)
                 tf.addfile(member, io.BytesIO(data))
         archive = Path(work) / 'extension.tar'
@@ -355,7 +387,8 @@ class Integration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             archive, metadata = self.image_archive(work)
             self.assertTrue(p.verify_extension_archive(archive, metadata)['test_helpers_absent'])
-            for changes in ({'uid': 1001}, {'mismatch': True}, *({'test_helper': name} for name in p.VALIDATION_ONLY)):
+            for changes in ({'uid': 1001}, {'mismatch': True}, {'runc_missing': True}, {'runc_arch': 'arm64'},
+                            {'runc_wrong_hash': True}, *({'test_helper': name} for name in p.VALIDATION_ONLY)):
                 archive, metadata = self.image_archive(work, **changes)
                 with self.assertRaises(ValueError): p.verify_extension_archive(archive, metadata)
 
@@ -388,25 +421,50 @@ class Integration(unittest.TestCase):
                 (root / 'build/sources.lock.json').write_text(json.dumps(manifest))
                 with self.assertRaises(ValueError): p.verify_manifest(root, self.versions)
 
-    def test_image_profile_and_triple_inventory_reject_proc_only_same_revision(self):
+    def test_image_profile_and_output_inventory_reject_old_profile_and_incomplete_pair(self):
         with tempfile.TemporaryDirectory() as work:
             archive, metadata = self.image_archive(work)
-            for failure in ('profile', 'missing-sysfs', 'changed-sysfs'):
+            for failure in ('profile', 'missing-sysfs', 'changed-sysfs', 'missing-runc'):
                 changed = copy.deepcopy(metadata)
-                if failure == 'profile': changed['proc_transfer']['build_profile'] = 'proc-only'
-                if failure == 'missing-sysfs': changed['proc_transfer']['output_sha256'].pop('sysfs-mount-helper')
-                if failure == 'changed-sysfs': changed['proc_transfer']['output_sha256']['sysfs-mount-helper'] = 'f'*64
+                if failure == 'profile': changed['sysbox_compat']['build_profile'] = 'proc-sysfs-fuse-v1'
+                if failure == 'missing-sysfs': changed['sysbox_compat']['output_sha256'].pop('sysfs-mount-helper')
+                if failure == 'changed-sysfs': changed['sysbox_compat']['output_sha256']['sysfs-mount-helper'] = 'f'*64
+                if failure == 'missing-runc': changed['sysbox_compat']['output_sha256'].pop('sysbox-runc')
                 with self.subTest(failure=failure), self.assertRaises(ValueError):
                     p.verify_extension_archive(archive, changed)
 
-    def test_patch_order_proc_then_sysfs_and_each_dry_run_precedes_mutation(self):
+    def test_standard_patch_order_and_each_dry_run_precedes_mutation(self):
         with mock.patch.object(p.subprocess, 'run') as command:
             p.apply_patch(Path('/source'), Path('/integration'))
         calls = [c.args[0] for c in command.call_args_list]
         self.assertEqual([Path(c[c.index('-i')+1]).name for c in calls],
-                         ['proc-transfer.patch']*2 + ['sysfs-transfer.patch']*2)
-        self.assertEqual(['--dry-run' in c for c in calls], [True, False, True, False])
+                         ['proc-transfer.patch']*2 + ['sysfs-transfer.patch']*2 +
+                         ['fuse-overlay-mount.patch']*2 + ['cilium-bpf-lab.patch']*2)
+        self.assertEqual(['--dry-run' in c for c in calls], [True, False] * 4)
         self.assertTrue(all('--fuzz=0' in c for c in calls))
+
+    def test_standard_patch_rejects_changed_old_path_removal_and_unlisted_scope(self):
+        for suffix in (
+                'diff --git a/sysbox-ipc/go.mod b/sysbox-ipc/go.mod\n--- a/sysbox-ipc/go.mod\n+++ /dev/null\n',
+                'diff --git a/sysbox-fs/new.go b/sysbox-fs/new.go\n--- a/sysbox-libs/go.mod\n+++ b/sysbox-fs/new.go\n',
+                'diff --git a/sysbox-fs/go.mod b/sysbox-fs/go.mod\n--- a/sysbox-fs/go.mod\n+++ b/sysbox-fs/go.mod\n'):
+            with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                manifest = self.fixture(work)
+                name = 'patches/cilium-bpf-lab.patch'
+                patch = root / name
+                patch.write_text(patch.read_text() + suffix)
+                manifest['source_sha256'][name] = p.sha256(patch)
+                (root / 'build/sources.lock.json').write_text(json.dumps(manifest))
+                with self.assertRaisesRegex(ValueError, 'unsupported standard patch scope'):
+                    p.verify_manifest(root, self.versions)
+
+    def test_go_test_evidence_distinguishes_all_outcomes(self):
+        expected = ('TestPassed', 'TestSkipped', 'TestFailed', 'TestMissing')
+        output = ('--- PASS: TestPassed (0.00s)\n    --- PASS: TestMissing/subtest (0.00s)\n'
+                  '--- SKIP: TestSkipped (0.00s)\n--- FAIL: TestFailed (0.00s)\n')
+        self.assertEqual(p.go_test_outcomes(output, expected),
+                         dict(zip(expected, ('passed', 'skipped', 'failed', 'not-selected'))))
 
     def test_runtime_launcher_rejects_invalid_arguments_before_runtime_operations(self):
         result = subprocess.run([sys.executable, str(ROOT / 'build/runtime_launcher.py'), '--container', 'wrong', '--token', 'wrong',
@@ -708,17 +766,17 @@ class OperatorContracts(unittest.TestCase):
                      'oci_digest': 'sha256:' + sha, 'config_digest': 'sha256:' + 'c'*64}}}
             image_lock = root / 'images.json'; image_lock.write_text(json.dumps(lock))
             metadata_path = root / 'metadata.json'
-            metadata = {'build_mode': 'release', 'proc_transfer': {'build_profile': p.BUILD_PROFILE, 'output_sha256': {name: sha for name in p.PRODUCTION_BINARIES}, 'lock': {'revision': revision}},
-                        'source_inputs_sha256': {'build/proc-transfer.lock.json': sha},
+            metadata = {'build_mode': 'release', 'sysbox_compat': {'build_profile': p.BUILD_PROFILE, 'output_sha256': {name: sha for name in p.PRODUCTION_BINARIES}, 'lock': {'revision': revision}},
+                        'source_inputs_sha256': {'build/sysbox-compat.lock.json': sha},
                         'binary_sha256': {name: sha for name in (*p.PRODUCTION_BINARIES, 'sysbox-runc', 'sysbox-mgr')},
                         'supervisor_sha256': sha}
             args = SimpleNamespace(image_lock=image_lock, metadata=metadata_path, container='d'*64)
             for failure in (None, 'revision', 'source-lock', 'binary', 'profile', 'inventory'):
                 changed = copy.deepcopy(metadata)
-                if failure == 'profile': changed['proc_transfer']['build_profile'] = 'proc-only'
-                if failure == 'inventory': changed['proc_transfer']['output_sha256'].pop('sysfs-mount-helper')
-                if failure == 'revision': changed['proc_transfer']['lock']['revision'] = 'e'*40
-                if failure == 'source-lock': changed['source_inputs_sha256']['build/proc-transfer.lock.json'] = 'e'*64
+                if failure == 'profile': changed['sysbox_compat']['build_profile'] = 'proc-only'
+                if failure == 'inventory': changed['sysbox_compat']['output_sha256'].pop('sysfs-mount-helper')
+                if failure == 'revision': changed['sysbox_compat']['lock']['revision'] = 'e'*40
+                if failure == 'source-lock': changed['source_inputs_sha256']['build/sysbox-compat.lock.json'] = 'e'*64
                 if failure == 'binary': changed['binary_sha256']['sysbox-fs'] = 'e'*64
                 metadata_path.write_text(json.dumps(changed))
                 with self.subTest(failure=failure), \

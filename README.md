@@ -8,7 +8,7 @@ Pinned, isolated builds of the amd64 and ARM64 Sysbox extension and standard/VMw
   - [Build and image variants](#build-and-image-variants)
   - [Installation and runtime opt-in](#installation-and-runtime-opt-in)
   - [Upgrades and rollback](#upgrades-and-rollback)
-  - [Proc transfer integration](#proc-transfer-integration)
+  - [Sysbox Compat integration](#sysbox-compat-integration)
   - [Backend trust and supervision](#backend-trust-and-supervision)
   - [Validation and compatibility](#validation-and-compatibility)
   - [Release and licensing](#release-and-licensing)
@@ -17,7 +17,7 @@ Pinned, isolated builds of the amd64 and ARM64 Sysbox extension and standard/VMw
   - [ビルドとイメージの種類](#ビルドとイメージの種類)
   - [導入とruntimeの選択](#導入とruntimeの選択)
   - [更新とロールバック](#更新とロールバック)
-  - [Proc transfer の取り込み](#proc-transfer-の取り込み)
+  - [Sysbox Compat の取り込み](#sysbox-compat-の取り込み)
   - [backendの特権と監督](#backendの特権と監督)
   - [検証と互換性](#検証と互換性)
   - [リリースとライセンス](#リリースとライセンス)
@@ -138,15 +138,13 @@ Rollback uses the previously recorded complete installer digest or the applicabl
 Recheck runtime registration, ordinary Pods and Sysbox Pods after rollback.
 Removing Sysbox requires migrating/deleting opted-in workloads and removing its handler and RuntimeClass during an approved maintenance operation.
 
-### Proc transfer integration
+### Sysbox Compat integration
 
-The protected nested procfs/sysfs integration pins public upstream commit `122de40f8a8ad70973f827fe59ab9d8a60478ded` in [build/proc-transfer.lock.json](build/proc-transfer.lock.json). The archive SHA-256 is `4ecfeffb4e3f3dc56e819da881de05a263573160918aa058ab147e4c8197a67e` (55 files).
+The installer builds the Sysbox 0.7.1 compatibility source pinned by [sysbox-compat-nix v0.3.0](https://github.com/michibiki-io/sysbox-compat-nix/releases/tag/v0.3.0). The renamed `sysbox-compat` repository publishes source without its own release tags. [The integration lock](build/sysbox-compat.lock.json) records the exact source revision and archive SHA-256.
 
-The merged upstream #11 / PR #12 update corrects the shared sysfs oracle and its callers, with 27 selected `tests/static/test_sysfs_oracle.py` regressions. Fresh mounts use `check_fresh_network()` for both class/net and virtual-net; inherited interleave/dentry use `check_fuse_network()` for the per-request virtual-net FUSE view. Inherited native class/net retains its mount-time Network. Write-policy targets only protected FUSE virtual-net, retaining network-owner preflight, nobody ownership, write denial and unchanged MTU. Independent rtnetlink observations allow additional default interfaces and the exact regular `bonding_masters` attribute while retaining security assertions; all four production helper/patch inputs remain byte-identical.
+The extension ships patched `sysbox-fs` and `sysbox-runc` with both static mount helpers. It keeps upstream `sysbox-mgr`. The standard build includes nested FUSE overlay mount support and scoped Cilium perf/JIT compatibility without `SYSBOX_EXPERIMENT_PERF_OUTPUT`. The installer does not provision BPF delegation or job registration. The separate Cilium warning Agent is not included. [Build inputs, host requirements and probe verification](docs/sysbox-compat.md)
 
-Standalone runc/mgr compile before patching; fs and both static production helpers build as a verified triple with profile `proc-sysfs-fuse-v1` and patched local bazil. The same fs backend receives both fixed helper environments/paths. See [source updates, activation and operator verification](docs/proc-transfer.md) for the separate validation artifacts, post-merge public-digest probe distribution and explicitly unpublished local bwrap 0.12.0 archive route.
-
-The unchanged v0.4.1 actual-Talos suite remains FAILED at inherited interleave after passing proc/protection and eight fresh-sysfs cases; later checks were UNRUN. The separate FUSE diagnostic and upstream static passes are inherited evidence only. The changed revision changes embedded fs identity and requires new output verification. Official publication, anonymous retrieval and the three unavailable separate fixtures remain UNRUN. The local Standard amd64 candidate has separate [Talos 1.14.5 native evidence](docs/test-evidence/issue-19-native.json) and [79-check proc/sysfs results](docs/test-evidence/issue-19-native-proc.json); these do not establish public release availability.
+Native build and unit-test results do not establish runtime support on Talos. The [Issue #19 runtime results](docs/test-evidence/issue-19-native.json) and [79 proc/sysfs checks](docs/test-evidence/issue-19-native-proc.json) apply only to the previous binaries.
 
 ### Backend trust and supervision
 
@@ -166,7 +164,7 @@ Manager runs with `--disable-shiftfs`; helper rootfs identifies itself as Talos.
 The manifest targets **Talos 1.14.5**, Sysbox 0.7.1 and the selected amd64/arm64 target.
 The native amd64 feasibility baseline is kernel 6.18.58-talos, outer Kubernetes 1.37.1 and containerd 2.3.7, with workload isolation enabled. [Spike evidence](docs/test-evidence/issue-19-spike.json) uses unchanged published Sysbox binaries with an experimental supervisor and is not final-build evidence.
 Validation uses pinned talosctl 1.14.5 and outer kubectl 1.37.1; nested kind uses kind 0.31.0, kindest/node 1.35.0, kubectl 1.35.2, Docker 27.5.1 and Helm 3.19.0.
-The rebuilt local Standard amd64 candidate passed installation/reboot, fresh runtime configuration after removing spike-only settings, all 79 proc/sysfs checks, owned mgr/fs restart followed by Docker/privileged child/kind/Helm/internal DNS-TCP/upstream DNS, container recreation and ordinary-Pod security checks. [Native evidence](docs/test-evidence/issue-19-native.json) binds installed hashes and results to producer source inputs; a changed build requires new validation. This was a configuration reset on an existing sandbox, not a fresh OS installation or production upgrade-path test. Owned namespaces and RuntimeClass were removed; sysboxfs had no residual directories. Three separate proc/sysfs fixtures remain UNRUN.
+For Issue #19, the rebuilt local Standard amd64 candidate passed installation/reboot, fresh runtime configuration after removing spike-only settings, all 79 proc/sysfs checks, owned mgr/fs restart followed by Docker/privileged child/kind/Helm/internal DNS-TCP/upstream DNS, container recreation and ordinary-Pod security checks. [Native evidence](docs/test-evidence/issue-19-native.json) binds installed hashes and results to producer source inputs; a changed build requires new validation. This was a configuration reset on an existing sandbox, not a fresh OS installation or production upgrade-path test. Owned namespaces and RuntimeClass were removed; sysboxfs had no residual directories. Three separate proc/sysfs fixtures remain UNRUN.
 Arm64, SELinux enforcing and VMware guest-agent runtime behavior are unvalidated unless release-specific evidence explicitly records them.
 
 PR CI runs static/unit checks and builds both variants plus the probe for both architectures. Supporting **Talos-in-Docker** validation is retained behind the Test workflow's explicit `workflow_dispatch` input `run_runtime=true` (default false); it never runs on PRs. This update does not trigger it; record it as UNRUN unless separately executed. A manual run creates an owned cluster using the host kernel.
@@ -369,15 +367,13 @@ PDB を自動で緩和しません。
 通常 Pod と Sysbox Pod の復旧も確認します。
 Sysbox の削除は、使用中の Pod の移行と handler と RuntimeClass の除去を含む保守作業です。
 
-### Proc transfer の取り込み
+### Sysbox Compat の取り込み
 
-公開 upstream の commit `122de40f8a8ad70973f827fe59ab9d8a60478ded` を [build/proc-transfer.lock.json](build/proc-transfer.lock.json) で固定します。archive SHA-256 は `4ecfeffb4e3f3dc56e819da881de05a263573160918aa058ab147e4c8197a67e`（55ファイル）です。
+[sysbox-compat-nix v0.3.0](https://github.com/michibiki-io/sysbox-compat-nix/releases/tag/v0.3.0) が固定した Sysbox 0.7.1 向け互換ソースをビルドします。改名後の `sysbox-compat` はソースを公開していますが、独自のリリースタグはありません。取り込んだコミットとアーカイブの SHA-256 は[取り込みロック](build/sysbox-compat.lock.json)に記録しています。
 
-マージ済みの上流 #11／PR #12 は共有 sysfs oracle と caller を修正し、`tests/static/test_sysfs_oracle.py` の27回帰検査を含みます。新規 mount は `check_fresh_network()` で class/net と virtual-net の両 view を検査します。継承 interleave／dentry は `check_fuse_network()` で要求ごとの virtual-net FUSE view を検査し、native class/net は mount 時の Network を保持します。write-policy は保護された FUSE virtual-net を対象とし、Network 所有の事前確認、nobody 所有、書き込み拒否、MTU 不変を維持します。独立した rtnetlink 観測により追加の既定 interface と正確な通常属性 `bonding_masters` を許容し、保護検査と production helper／patch 4入力の bytes を維持します。
+パッチ済みの `sysbox-fs` と `sysbox-runc` を、静的リンクしたマウントヘルパー2個とともに同梱します。`sysbox-mgr` は上流版を維持します。標準ビルドには入れ子の FUSE overlay マウントへの対応と、認可範囲を限定した Cilium perf/JIT 互換が含まれ、`SYSBOX_EXPERIMENT_PERF_OUTPUT` は不要です。BPF の委譲とジョブ登録は installer が行いません。別配布の Cilium warning Agent も同梱しません。[ビルド入力、ホスト要件、probe の検証方法](docs/sysbox-compat.md)
 
-単体 runc/mgr は patch 前にコンパイルし、fs と static production helper 2個を `proc-sysfs-fuse-v1` の triple として検証し、local bazil も patch します。同じ実 fs backend に両 helper の環境変数と path を明示します。[更新、有効化、運用者検証](docs/proc-transfer.md) に、production から分離する検証用成果物、merge 後の公開 digest probe 配布、未公開の local bwrap 0.12.0 archive 経路を記載します。
-
-変更していない v0.4.1 の実 Talos suite は proc／保護検査と新規 sysfs 8条件の成功後、継承 interleave で FAILED となり、後続検査は UNRUN でした。別実行の FUSE 診断と上流 static 検査の成功は継承した参考情報です。revision 更新で fs の埋め込み identity が変わるため、新成果物の照合が必要です。変更後の正式成果物の公開／匿名取得と、環境がない別 fixture 3分類は UNRUN です。ローカル Standard amd64 候補の [Talos 1.14.5 実測](docs/test-evidence/issue-19-native.json) と [proc/sysfs 79項目の結果](docs/test-evidence/issue-19-native-proc.json) は別に記録し、正式公開の証拠とは区別します。
+ビルドやユニットテストの成功だけでは、Talos 上での実動作を確認したことにはなりません。[Issue #19 の実測](docs/test-evidence/issue-19-native.json)と[proc/sysfs 79項目の結果](docs/test-evidence/issue-19-native-proc.json)は、更新前のバイナリに対する証跡です。
 
 ### backendの特権と監督
 
@@ -401,7 +397,7 @@ manifest の対象は Talos 1.14.5、Sysbox 0.7.1 と、選択した amd64／arm
 native amd64 spike の基準は kernel 6.18.58-talos、外側 Kubernetes 1.37.1、containerd 2.3.7、workloadIsolation=true です。
 [spike の証跡](docs/test-evidence/issue-19-spike.json) は公開済み Sysbox バイナリと試作用 supervisor の記録で、最終成果物の成功証拠とは区別します。
 検証ツールと workload の固定版は英語節にあります。
-再ビルドしたローカル Standard amd64 候補では、導入／再起動、spike 設定除去後の新規 runtime 登録、proc/sysfs 79項目、mgr/fs 再起動後の Docker／privileged child／kind／Helm／内部 DNS-TCP／外部 DNS、コンテナ再作成、通常 Pod のセキュリティ検査が成功しました。[実測証跡](docs/test-evidence/issue-19-native.json) で導入済み hash と producer の source inputs を対応させています。既存 sandbox の設定初期化による確認で、OS の新規インストールや本番更新経路の検証ではありません。所有 namespace と RuntimeClass は削除済みで、sysboxfs に残留ディレクトリはありません。別 fixture 3分類は UNRUN です。ビルド入力が変わった場合は再検証が必要です。
+Issue #19 のローカル Standard amd64 候補では、導入／再起動、spike 設定除去後の新規 runtime 登録、proc/sysfs 79項目、mgr/fs 再起動後の Docker／privileged child／kind／Helm／内部 DNS-TCP／外部 DNS、コンテナ再作成、通常 Pod のセキュリティ検査が成功しました。[実測証跡](docs/test-evidence/issue-19-native.json) で導入済み hash と producer の source inputs を対応させています。既存 sandbox の設定初期化による確認で、OS の新規インストールや本番更新経路の検証ではありません。所有 namespace と RuntimeClass は削除済みで、sysboxfs に残留ディレクトリはありません。別 fixture 3分類は UNRUN です。ビルド入力が変わった場合は再検証が必要です。
 arm64、SELinux enforcing、VMware agent の実動作は、リリースごとの証拠がある場合だけ検証済みとします。
 
 PR CI は両アーキテクチャの静的検査とユニットテスト、両 installer と probe のビルドを実行します。

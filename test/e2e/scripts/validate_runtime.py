@@ -85,16 +85,16 @@ def verify_source_inputs(metadata, selected_lock):
 
 def installed_hashes(metadata):
     """Exact enabled production inventory for API reads and supporting checks."""
-    integration = metadata.get('proc_transfer', {})
-    if integration.get('build_profile') != 'proc-sysfs-fuse-v1':
+    integration = metadata.get('sysbox_compat', {})
+    if integration.get('build_profile') != 'sysbox-compat-v1':
         raise RuntimeError('production build profile mismatch')
     binaries = metadata['binary_sha256']
     daemons = ('sysbox-runc', 'sysbox-mgr', 'sysbox-fs')
     helpers = ('proc-mount-helper', 'sysfs-mount-helper')
     outputs = integration.get('output_sha256', {})
-    if (set(binaries) != set(daemons + helpers) or set(outputs) != {'sysbox-fs', *helpers}
+    if (set(binaries) != set(daemons + helpers) or set(outputs) != {'sysbox-fs', 'sysbox-runc', *helpers}
             or any(outputs[name] != binaries[name] for name in outputs)):
-        raise RuntimeError('production triple inventory mismatch')
+        raise RuntimeError('production output inventory mismatch')
     expected = {'/usr/local/bin/' + name: binaries[name] for name in daemons}
     for name in ('sysbox-fs', *helpers):
         expected['/usr/local/lib/containers/sysbox-fs/' + name] = binaries[name]
@@ -211,7 +211,7 @@ class Runner:
         outer_networks += cluster_networks+service_networks
         outer_networks += [item['address'] for item in node['status']['addresses'] if item['type'] in ('InternalIP', 'ExternalIP')]
         kind_config = kind_configuration(self.args.kind_pod_subnet, self.args.kind_service_subnet, outer_networks)
-        result={'build_profile': metadata['proc_transfer']['build_profile'], 'environment':self.args.environment,'talos':self.lock['talos'],'sysbox':self.lock['sysbox'],'kernel':info['kernelVersion'],'architecture':self.lock['architecture'],'runtime_binary_sha256':metadata['binary_sha256'],'supervisor_sha256':metadata['supervisor_sha256'],'checks':{},'cleanup':'unrun','passed':False}
+        result={'build_profile': metadata['sysbox_compat']['build_profile'], 'environment':self.args.environment,'talos':self.lock['talos'],'sysbox':self.lock['sysbox'],'kernel':info['kernelVersion'],'architecture':self.lock['architecture'],'runtime_binary_sha256':metadata['binary_sha256'],'supervisor_sha256':metadata['supervisor_sha256'],'checks':{},'cleanup':'unrun','passed':False}
         result.update(source_inputs_sha256=metadata['source_inputs_sha256'], validation_clients=clients,
                       outer_kubelet_version=info['kubeletVersion'],
                       validation_script_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
