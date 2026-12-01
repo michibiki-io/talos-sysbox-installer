@@ -39,10 +39,12 @@ def verify_flattened_archive(archive):
         metadata_directories = []
         payload_files = 0
         for index, (name, diff_id) in enumerate(zip(layers, diff_ids)):
-            with regular_file(name) as raw:
-                if 'sha256:' + hashlib.file_digest(raw, 'sha256').hexdigest() != diff_id:
+            # Diff IDs describe the uncompressed tar, including its padding.
+            with regular_file(name) as raw, build.uncompressed_image_layer(raw) as decoded:
+                if 'sha256:' + hashlib.file_digest(decoded, 'sha256').hexdigest() != diff_id:
                     raise RuntimeError('probe layer diff ID mismatch')
-            with regular_file(name) as raw, tarfile.open(fileobj=raw, mode='r|') as layer:
+            with regular_file(name) as raw, build.uncompressed_image_layer(raw) as decoded, \
+                    tarfile.open(fileobj=decoded, mode='r|') as layer:
                 for member in layer:
                     parts = member.name.rstrip('/').split('/')
                     if parts and parts[0] == '.':

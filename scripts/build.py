@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,6 +61,18 @@ def composition(lock, custom, variant):
     return {'variant': variant, 'architecture': lock['architecture'], 'talos': lock['talos'], 'sysbox': lock['sysbox'], 'imager': lock['imager'], 'base_installer': lock['base_installer'], 'catalogue': lock['catalogue'], 'extensions': [custom, *images]}
 
 
+@contextmanager
+def uncompressed_image_layer(stream):
+    """Docker image stores may save the layer as raw tar or a gzip blob."""
+    magic = stream.read(2)
+    stream.seek(0)
+    if magic == b'\x1f\x8b':
+        with gzip.GzipFile(fileobj=stream, mode='rb') as decoded:
+            yield decoded
+    else:
+        yield stream
+
+
 def docker_to_oci(archive, output):
     platform = archive_platform(archive)
     output.mkdir()
@@ -72,7 +85,10 @@ def docker_to_oci(archive, output):
     with tarfile.open(archive) as tf:
         entry, = json.load(tf.extractfile('manifest.json'))
         config = blob(tf.extractfile(entry['Config']).read(), 'application/vnd.oci.image.config.v1+json')
-        layers = [blob(tf.extractfile(p).read(), 'application/vnd.oci.image.layer.v1.tar') for p in entry['Layers']]
+        layers = []
+        for path in entry['Layers']:
+            with tf.extractfile(path) as raw, uncompressed_image_layer(raw) as layer:
+                layers.append(blob(layer.read(), 'application/vnd.oci.image.layer.v1.tar'))
     manifest = blob(json.dumps({'schemaVersion': 2, 'mediaType': 'application/vnd.oci.image.manifest.v1+json', 'config': config, 'layers': layers}, separators=(',', ':')).encode(), 'application/vnd.oci.image.manifest.v1+json')
     manifest['platform'] = platform
     (output / 'index.json').write_text(json.dumps({'schemaVersion':2,'manifests':[manifest]}))
