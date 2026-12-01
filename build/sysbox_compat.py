@@ -138,11 +138,13 @@ def verify_standard_patch(path, expected):
     seen = set()
     for section in sections[1:]:
         match = re.match(r'a/(\S+) b/(\S+)\n', section)
-        headers = re.findall(r'^(---|\+\+\+) (\S+)[ \t]*$', section, re.M)
-        if not match or match[1] != match[2] or match[1] in seen or len(headers) != 2:
+        headers = [re.fullmatch(r'(---|\+\+\+) (\S+)[ \t]*', line)
+                   for line in section.splitlines() if line.startswith(('--- ', '+++ '))]
+        if (not match or match[1] != match[2] or match[1] in seen or
+                len(headers) != 2 or any(header is None for header in headers)):
             raise ValueError('unsupported standard patch scope: ' + path.name)
         name = match[1]
-        old, new = headers
+        old, new = (header.groups() for header in headers)
         if (old not in (('---', 'a/' + name), ('---', '/dev/null')) or
                 new not in (('+++', 'b/' + name), ('+++', '/dev/null')) or old[1] == new[1]):
             raise ValueError('unsupported standard patch scope: ' + path.name)

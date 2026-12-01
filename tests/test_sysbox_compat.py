@@ -466,6 +466,15 @@ class Integration(unittest.TestCase):
         self.assertEqual(p.go_test_outcomes(output, expected),
                          dict(zip(expected, ('passed', 'skipped', 'failed', 'not-selected'))))
 
+    def test_standard_patch_requires_reviewed_header_format(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / 'standard.patch'
+            name = 'sysbox-fs/seccomp/tracer.go'
+            path.write_text(f'diff --git a/{name} b/{name}\n'
+                            f'--- a/{name}\t2026-01-01 00:00:00 +0000\n+++ b/{name}\n')
+            with self.assertRaisesRegex(ValueError, 'unsupported standard patch scope'):
+                p.verify_standard_patch(path, {name})
+
     def test_runtime_launcher_rejects_invalid_arguments_before_runtime_operations(self):
         result = subprocess.run([sys.executable, str(ROOT / 'build/runtime_launcher.py'), '--container', 'wrong', '--token', 'wrong',
                                  '--metadata', 'unused', '--image-lock', 'unused', '--result', 'unused', '--log', 'unused'], capture_output=True, timeout=5)

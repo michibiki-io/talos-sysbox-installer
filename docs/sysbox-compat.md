@@ -60,7 +60,7 @@ Nested rootful Docker with `fuse-overlayfs` requires both transfer helpers, an o
 
 Cilium perf/JIT compatibility is compiled into the matched pair and needs no experiment flag. Stock installer configuration alone does not make it available. The workload must already have delegated bpffs and a BPF token. The host must provide cgroup v2, seccomp notification support with continuation and FD injection, and cgroup-scoped perf events. A trusted host process registers each job's cgroup in the protected `/run/sysbox/perf-output-lab` file and removes the registration after the job. Existing OCI seccomp denials take precedence. Default runc notifications do not authorize the host operation or broaden supported request shapes.
 
-The fs backend bind-mounts `/run`, so it can see the host registration path when the operator provisions it. Its `/proc` is in the CRI PID context and its own `/sys/fs/cgroup` view must resolve the registered cgroup. The backend does not bind host `/sys`, and the installer does not arrange delegated bpffs or a token for the Cilium workload. If the cgroup or other required resources are not visible to the component that uses them, this build cannot provide Cilium compatibility under that configuration. These are static configuration observations, not verification on Talos. [Upstream Cilium scope and prerequisites](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md)
+The fs backend bind-mounts `/run`, so it can see the host registration path when the operator provisions it. Its `/proc` is in the CRI PID context and its own `/sys/fs/cgroup` view must resolve the registered cgroup. The supervisor also binds host `/var` and `/dev` into the backend. Those binds do not provision bpffs delegation or a BPF token for the workload. The backend can use the host FUSE device if present, but the outer workload needs its own access to `/dev/fuse`. The backend does not bind host `/sys`. If the cgroup or other required resources are not visible to the component that uses them, this build cannot provide Cilium compatibility under that configuration. These are static configuration observations, not verification on Talos. [Upstream Cilium scope and prerequisites](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md)
 
 ### Validation artifacts
 
@@ -230,7 +230,7 @@ MIT helper、Apache-2.0 patch、bazil BSD 全条項（`LICENSES/bazil-fuse.txt`�
 
 Cilium の perf/JIT 互換は2本のバイナリに組み込まれ、試験フラグは不要です。標準 installer を導入しただけでは利用できません。ワークロードには委譲済み bpffs と BPF トークンが必要です。ホストには cgroup v2、要求の続行と FD 注入が可能な seccomp 通知、cgroup 単位の perf イベントが必要です。信頼できるホストプロセスが、保護された `/run/sysbox/perf-output-lab` にジョブごとの cgroup を登録し、終了後に登録を削除します。runc が既定で通知を送ってもホスト側の認可にはならず、既存の OCI seccomp による拒否が優先されます。
 
-fs backend は `/run` を bind mount するため、ホストが用意した登録ファイルを参照できる構成です。`/proc` は CRI の PID コンテキストを使います。登録した cgroup は backend 自身の `/sys/fs/cgroup` から参照できる必要があります。backend はホストの `/sys` を bind mount せず、installer はワークロード用の bpffs やトークンを用意しません。必要な資源を利用側から参照できない構成では、このビルドに機能が含まれていても利用できません。ここで確認したのは構成上の条件であり、Talos での実動作は未検証です。[上流の Cilium 互換範囲と前提](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md)
+fs backend は `/run` を bind mount するため、ホストが用意した登録ファイルを参照できる構成です。`/proc` は CRI の PID コンテキストを使います。登録した cgroup は backend 自身の `/sys/fs/cgroup` から参照できる必要があります。supervisor はホストの `/var` と `/dev` も backend に bind mount しますが、これらはワークロードへの bpffs 委譲や BPF トークンの発行を行うものではありません。backend がホストの FUSE デバイスを参照できても、外側ワークロードには別途 `/dev/fuse` へのアクセスが必要です。ホストの `/sys` は backend に bind mount しません。必要な資源を利用側から参照できない構成では、このビルドに機能が含まれていても利用できません。ここで確認したのは構成上の条件であり、Talos での実動作は未検証です。[上流の Cilium 互換範囲と前提](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md)
 
 ### 検証用成果物
 
@@ -381,7 +381,7 @@ Talos-in-Docker は Test の workflow_dispatch で `run_runtime=true`（既定 f
 native ビルド内の kernel／seccomp ユニット検査と helper 検査は両アーキテクチャで同じ条件を維持します。
 
 変更後の正式 release の公開と匿名 pull は、公開まで UNRUN です。
-所有者は使い捨て amd64 sandbox への導入、reboot、runtime 検証を承認しています。
+Issue #19 では、更新前のバイナリを対象に、使い捨て amd64 sandbox での導入、再起動、実動作検証が承認されました。
 [限定的な spike](test-evidence/issue-19-spike.json) は診断の参考情報であり、最終ビルドの検証結果ではありません。
 Issue #19 のローカル Standard amd64 installer／probe の組では、最終 Python launcher と proc/sysfs 79項目が成功しました。[安全に整えた結果](test-evidence/issue-19-native-proc.json) と [実測証跡](test-evidence/issue-19-native.json) に、producer の source／binary／supervisor hash、導入済みファイルの照合、CRI namespace、spike 設定除去後の新規登録と後始末を記録しています。既存 sandbox の設定初期化であり、OS の新規インストールではありません。probe 後に mgr/fs を再起動し、Docker／privileged child／kind／Helm／DNS／通常 Pod の検査も成功しました。extension service に Talos の health probe はなく表示は `?` です。Running と後続の runtime 成功を根拠とし、health probe の成功とは扱いません。
 使い捨て fixture の環境がなければ、前提条件を理由として UNRUN と記録し、省略や成功扱いをしません。
