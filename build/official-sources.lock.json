@@ -185,7 +185,7 @@
     {
       "component": "pkgs/xfsprogs",
       "file": "xfsprogs.tar.xz",
-      "url": "https://mirrors.edge.kernel.org/pub/linux/utils/fs/xfs/xfsprogs/xfsprogs-7.1.1.tar.xz",
+      "url": "https://cdn.kernel.org/pub/linux/utils/fs/xfs/xfsprogs/xfsprogs-7.1.1.tar.xz",
       "sha256": "063edc31ba8e85c95c7faf9be465a04898bba7c6e622fdd9b146eed4ca5415e8"
     },
     {
