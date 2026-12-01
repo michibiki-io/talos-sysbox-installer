@@ -470,8 +470,10 @@ class Integration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / 'standard.patch'
             name = 'sysbox-fs/seccomp/tracer.go'
-            path.write_text(f'diff --git a/{name} b/{name}\n'
-                            f'--- a/{name}\t2026-01-01 00:00:00 +0000\n+++ b/{name}\n')
+            valid = f'diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n'
+            path.write_text(valid)
+            p.verify_standard_patch(path, {name})
+            path.write_text(valid + f'--- a/{name}\t2026-01-01 00:00:00 +0000\n')
             with self.assertRaisesRegex(ValueError, 'unsupported standard patch scope'):
                 p.verify_standard_patch(path, {name})
 
