@@ -113,7 +113,7 @@
     {
       "component": "pkgs/libattr",
       "file": "attr.tar.xz",
-      "url": "http://archive.ubuntu.com/ubuntu/pool/main/a/attr/attr_2.6.0.orig.tar.xz",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261001T000000Z/pool/main/a/attr/attr_2.6.0.orig.tar.xz",
       "sha256": "6c8a2148a7b85043b68492bce43316b0e2e214fc4e628c7ede078e76e216330b"
     },
     {
