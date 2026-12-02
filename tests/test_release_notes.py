@@ -177,6 +177,8 @@ class PublicationOrderingTests(unittest.TestCase):
         self.assertNotIn('--previous-tag', workflow)
         action = (ROOT / '.github/actions/setup-release-docker/action.yml').read_text()
         self.assertIn('"containerd-snapshotter":false', action)
+        self.assertIn('"bridge":"none","iptables":false,"ip6tables":false', action)
+        self.assertLess(action.index('DOCKER_CONFIG='), action.index('uses: docker/setup-docker-action'))
         self.assertIn('require_classic_store()', action)
         tests = (ROOT / '.github/workflows/test.yml').read_text()
         self.assertIn('uses: ./.github/actions/setup-release-docker', tests)
