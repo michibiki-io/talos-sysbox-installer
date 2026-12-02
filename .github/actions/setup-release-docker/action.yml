@@ -10,6 +10,7 @@ runs:
         printf 'DOCKER_CONFIG=%s\nDOCKER_CONTEXT=\nDOCKER_HOST=\n' "$config" >> "$GITHUB_ENV"
     - uses: docker/setup-docker-action@v5
       with:
+        version: v29.10.1
         set-host: true
         # Archive load and push need no container networking on the runner.
         daemon-config: '{"features":{"containerd-snapshotter":false},"bridge":"none","iptables":false,"ip6tables":false}'

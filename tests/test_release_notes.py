@@ -146,6 +146,29 @@ class ReleaseNotesTests(unittest.TestCase):
         with mock.patch.object(notes, 'api_get_json_with_headers', side_effect=[first, second]):
             self.assertEqual(notes.completed_release_base(REPO, self.tip, TOKEN), 'v0.7.0')
 
+    def test_historical_pr_lookup_error_and_ambiguity_do_not_use_local_subject(self):
+        pr = self.pr(self.tip)
+        with mock.patch.object(notes, 'api_items', side_effect=notes.urllib.error.URLError('offline')):
+            with self.assertRaises(notes.urllib.error.URLError):
+                notes.interval_entries(REPO, 'main', 'v0.8.0', self.tip, TOKEN, None)
+        with mock.patch.object(notes, 'api_items', return_value=iter([pr, dict(pr, number=26)])):
+            with self.assertRaisesRegex(RuntimeError, 'ambiguous merged PR'):
+                notes.interval_entries(REPO, 'main', 'v0.8.0', self.tip, TOKEN, None)
+
+    def test_no_prior_release_cli_writes_target_and_full_history(self):
+        output = Path(self.tmp.name) / 'first-release.md'
+        with mock.patch.object(notes, 'api_items', side_effect=lambda *args: iter([])), \
+             mock.patch.object(notes, 'associated_pr', return_value=None), \
+             mock.patch.dict(os.environ, {'GITHUB_TOKEN': TOKEN}), \
+             mock.patch.object(sys, 'argv', ['notes', '--repo', REPO, '--target', self.unpublished,
+                                              '--base-ref', 'main', '--output', str(output)]):
+            notes.main()
+        body = output.read_text()
+        self.assertIn(f'Target: `{self.unpublished}`', body)
+        self.assertIn('already published', body)
+        self.assertIn('shipped Sysbox Compat', body)
+        self.assertNotIn('Range:', body)
+
     def test_rebased_messages_are_not_repeated_when_using_original_pr_commits(self):
         parent = self.commit('fix: original first')
         target = self.commit('fix: original second')
@@ -176,6 +199,7 @@ class PublicationOrderingTests(unittest.TestCase):
         self.assertIn('--expect-completed "$EXPECT_COMPLETED"', workflow)
         self.assertNotIn('--previous-tag', workflow)
         action = (ROOT / '.github/actions/setup-release-docker/action.yml').read_text()
+        self.assertIn('version: v29.10.1', action)
         self.assertIn('"containerd-snapshotter":false', action)
         self.assertIn('"bridge":"none","iptables":false,"ip6tables":false', action)
         self.assertLess(action.index('DOCKER_CONFIG='), action.index('uses: docker/setup-docker-action'))
