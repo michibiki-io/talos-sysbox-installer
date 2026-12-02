@@ -1,0 +1,23 @@
+name: Set up isolated release Docker
+description: Use a job-local classic Docker image store for verified archive publication
+runs:
+  using: composite
+  steps:
+    - name: Isolate Docker client state
+      shell: bash
+      run: |
+        config=$(mktemp -d "$RUNNER_TEMP/talos-publish-docker.XXXXXX")
+        printf 'DOCKER_CONFIG=%s\nDOCKER_CONTEXT=\nDOCKER_HOST=\n' "$config" >> "$GITHUB_ENV"
+    - uses: docker/setup-docker-action@v5
+      with:
+        version: v29.10.1
+        set-host: true
+        # Archive load and push need no container networking on the runner.
+        daemon-config: '{"features":{"containerd-snapshotter":false},"bridge":"none","iptables":false,"ip6tables":false}'
+    - name: Verify and select the isolated Docker context
+      shell: bash
+      env:
+        DOCKER_CONTEXT: setup-docker-action
+      run: |
+        python3 -c 'from scripts.publish import require_classic_store; require_classic_store()'
+        printf 'DOCKER_CONTEXT=%s\n' "$DOCKER_CONTEXT" >> "$GITHUB_ENV"
