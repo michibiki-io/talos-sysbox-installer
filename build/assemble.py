@@ -11,7 +11,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 from official_sources import collect, verify_catalogue, is_notice, stable_json, download as download_locked
-import proc_transfer
+import sysbox_compat
 import ubuntu_sources
 
 LOCK = json.loads(Path('/work/versions.lock.json').read_text())
@@ -21,6 +21,8 @@ SOURCES = OUT / 'sources'
 LIC = LOCAL / 'share/licenses/talos-sysbox'
 packages = set()
 integration_record = {}
+FS_TAGS = 'netgo osusergo'
+RUNC_TAGS = 'seccomp apparmor idmapped_mnt netgo osusergo'
 
 
 def run(args):
@@ -103,45 +105,50 @@ def rebuild_sysbox():
         generated=SOURCES/'generated/sysbox-ipc'/(part+'Grpc')/(part+'Protobuf')
         generated.mkdir(parents=True,exist_ok=True)
         shutil.copy2(proto_dir/(part+'Protobuf.pb.go'),generated)
-    integration_lock = proc_transfer.load_lock(Path('/work/project/build/proc-transfer.lock.json'))
-    integration_root = SOURCES / 'proc-transfer'
-    manifest = proc_transfer.fetch(integration_lock, SOURCES / 'proc-transfer.tar.gz', integration_root, LOCK)
+    integration_lock = sysbox_compat.load_lock(Path('/work/project/build/sysbox-compat.lock.json'))
+    integration_root = SOURCES / 'sysbox-compat'
+    manifest = sysbox_compat.fetch(integration_lock, SOURCES / 'sysbox-compat.tar.gz', integration_root, LOCK)
     for notice in ('LICENSE', 'LICENSES/Apache-2.0.txt', 'LICENSES/bazil-fuse.txt', 'THIRD_PARTY_NOTICES.md'):
-        dest = LIC / 'proc-transfer' / notice
+        dest = LIC / 'sysbox-compat' / notice
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(integration_root / notice, dest)
-    integration_record.update({'build_profile': proc_transfer.BUILD_PROFILE, 'lock': integration_lock, 'upstream_manifest': manifest,
+    integration_record.update({'build_profile': sysbox_compat.BUILD_PROFILE, 'lock': integration_lock, 'upstream_manifest': manifest,
                                'effective_go': run(['go', 'version']),
                                'effective_cc': run(['cc', '--version']).splitlines()[0],
                                'effective_ld': run(['ld', '--version']).splitlines()[0],
                                'effective_protoc': run(['protoc', '--version']),
                                'protobuf_generator': LOCK['protobuf_generator'],
-                               'standalone_build_scope': 'runc and mgr compiled before patch application; only fs links patched runc nsexec'})
-    for component,tags,package in [('sysbox-runc','seccomp apparmor idmapped_mnt netgo osusergo','.'),('sysbox-mgr','idmapped_mnt netgo osusergo','.'),('sysbox-fs','netgo osusergo','./cmd/sysbox-fs')]:
-        if component == 'sysbox-fs':
-            integration_record['unpatched_nsexec_sha256'] = proc_transfer.sha256(source_root / 'sysbox-runc/libcontainer/nsenter/nsexec.c')
-            proc_transfer.apply_patch(source_root, integration_root)
-        module_locks=Path('/work/project/build/sysbox-module-locks')/component
-        generating=os.environ.get('GENERATE_MODULE_LOCKS')=='1'
-        if not generating and module_locks.is_dir():
-            for name in ('go.mod','go.sum'):
-                shutil.copy2(module_locks/name,source_root/component/name)
-        commit=LOCK['sysbox_components'][component]['commit']
-        if component == 'sysbox-fs':
-            integration_record['patched_nsexec_sha256'] = proc_transfer.sha256(source_root / 'sysbox-runc/libcontainer/nsenter/nsexec.c')
+                               'standalone_build_scope': 'mgr built before patch application; fs and runc built from the same patched source tree'})
+    builds = [('sysbox-mgr', 'idmapped_mnt netgo osusergo', '.'),
+              ('sysbox-fs', FS_TAGS, './cmd/sysbox-fs'),
+              ('sysbox-runc', RUNC_TAGS, '.')]
+    generating = os.environ.get('GENERATE_MODULE_LOCKS') == '1'
+    if not generating:
+        # The manager reads the local runc module before its standalone build.
+        for component, _, _ in builds:
+            module_locks = Path('/work/project/build/sysbox-module-locks') / component
+            for name in ('go.mod', 'go.sum'):
+                shutil.copy2(module_locks / name, source_root / component / name)
+    for component, tags, package in builds:
+        if component == 'sysbox-fs':  # The manager and its local dependencies have already been built.
+            integration_record['unpatched_nsexec_sha256'] = sysbox_compat.sha256(source_root / 'sysbox-runc/libcontainer/nsenter/nsexec.c')
+            sysbox_compat.apply_patch(source_root, integration_root)
+            integration_record['patched_nsexec_sha256'] = sysbox_compat.sha256(source_root / 'sysbox-runc/libcontainer/nsenter/nsexec.c')
             if integration_record['patched_nsexec_sha256'] == integration_record['unpatched_nsexec_sha256']:
-                raise RuntimeError('fs dependency patch did not change nsexec')
-            commit += '+proc-sysfs-transfer.' + integration_lock['revision'][:12]
-            integration_record['embedded_fs_commit'] = commit
+                raise RuntimeError('standard compatibility patches did not change nsexec')
+        commit=LOCK['sysbox_components'][component]['commit']
+        if component in ('sysbox-fs', 'sysbox-runc'):
+            commit += '+sysbox-compat.' + integration_lock['revision'][:12]
+            integration_record['embedded_' + component.removeprefix('sysbox-') + '_commit'] = commit
         linkmap=links/(component+'.map')
         flags=f"-buildid= -w -linkmode=external -extldflags '-static -Wl,-Map,{linkmap}' -X 'main.edition=Community Edition (CE)' -X main.version={LOCK['sysbox']} -X main.commitId={commit} -X main.builtAt=locked-source-build -X main.builtBy=michibiki.io"
         build_env=dict(env,GOFLAGS='-mod=mod -p=2') if generating else env
         subprocess.run(['go','build','-buildvcs=false','-trimpath','-tags',tags,'-ldflags',flags,'-o',str(target/component),package],cwd=source_root/component,env=build_env,check=True)
-        if component == 'sysbox-fs':
+        if component in ('sysbox-fs', 'sysbox-runc'):
             version_output = run([str(target/component), '--version'])
             if commit not in version_output:
-                raise RuntimeError('fs embedded integration identity mismatch')
-            integration_record['fs_version'] = version_output
+                raise RuntimeError(component + ' embedded integration identity mismatch')
+            integration_record[component.removeprefix('sysbox-') + '_version'] = version_output
         for name in ('go.mod','go.sum'):
             file=source_root/component/name
             dest=SOURCES/'effective-modules'/component/name
@@ -216,13 +223,31 @@ def build_validation(integration, source_root, env):
             ('fuse_identity_test.go', 'bazil/fs/lookup_identity_test.go')):
         shutil.copy2(integration / 'tests/upstream' / source, fs / destination)
     seccomp = source_root / 'sysbox-fs/seccomp'
-    shutil.copy2(integration / 'tests/upstream/proc_policy_test.go', seccomp / 'proc_policy_test.go')
+    for name in ('proc_policy_test.go', 'fuse_mount_target_test.go', 'mount_propagation_test.go'):
+        shutil.copy2(integration / 'tests/upstream' / name, seccomp / name)
     (seccomp / 'testdata').mkdir(exist_ok=True)
     shutil.copy2(integration / 'tests/unit/lifecycle.c', seccomp / 'testdata/proc_lifecycle.c')
-    checks = [(['go', 'test', '-v', '-tags', 'netgo osusergo', './seccomp', '-run',
+    checks = [(['go', 'test', '-v', '-tags', FS_TAGS, './seccomp', '-run',
                 '^TestProc(PolicyBeforeNestedTransfer|RequesterThreadPidfd|TransferInvalidNotificationDoesNotLaunch|TransferRealNotification)$', '-count=1'], source_root / 'sysbox-fs', 180),
               (['python3', '-m', 'unittest', 'discover', '-s', 'tests/static', '-p', 'test_lifecycle.py', '-v'], integration, 120),
               (['python3', '-m', 'unittest', 'discover', '-s', 'tests/static', '-p', 'test_proc_verifier.py', '-v'], integration, 120)]
+    compatibility_checks = [
+        (fs, FS_TAGS, './seccomp', (
+            'TestRetryMountPropagationInKernel', 'TestFuseRequesterDescriptor',
+            'TestFuseRequesterFilesystemIDs', 'TestFuseTargetKeepsSelectedDescriptor',
+            'TestFuseOverlayMountAncestry', 'TestFuseBindAtimeOperation', 'TestFuseWorkerReplyDeadline',
+            'TestFuseWorkerSlots', 'TestFuseWorkerProcess', 'TestFuseLegacyMountFlags')),
+        (fs, FS_TAGS, './seccomp', (
+            'TestPerfOutputScope', 'TestPerfOutputAttrs', 'TestPerfOutputCgroupTarget',
+            'TestPerfOutputContinuesAfterRegistrationRemoval', 'TestCiliumCompatABIFallsBack',
+            'TestCiliumJITProbeRequest', 'TestCiliumJITProbeReply')),
+        (source_root / 'sysbox-runc', RUNC_TAGS, './libsysbox/syscont', ('TestCiliumNotificationsByDefault',)),
+    ]
+    expected = {}
+    for cwd, tags, package, names in compatibility_checks:
+        command = ['go', 'test', '-v', '-tags', tags, package, '-run', '^(' + '|'.join(names) + ')$', '-count=1']
+        checks.append((command, cwd, 180))
+        expected[tuple(command)] = names
     checks += [(['go', 'test', '-v', './sysfstransfer', '-count=1'], fs, 180),
                (['go', 'test', '-v', './mount', '-run', '^TestSysfsRegistration(Snapshot|RootMetadata)$', '-count=1'], fs, 180)]
     # External upstream mocks are obsolete. Compile every production file with
@@ -254,20 +279,25 @@ def build_validation(integration, source_root, env):
     results.append({'command': ['sysfs-mount-helper', '0', '0', '0'], 'status': 'passed', 'conditional_skips': 0})
     for command, cwd, timeout in checks:
         result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
-        results.append({'command': command, 'status': 'passed' if result.returncode == 0 else 'failed',
-                        'conditional_skips': result.stdout.count('--- SKIP:') + result.stderr.count('skipped')})
+        evidence = {'command': command, 'status': 'passed' if result.returncode == 0 else 'failed',
+                    'conditional_skips': result.stdout.count('--- SKIP:') + result.stderr.count('skipped')}
+        if names := expected.get(tuple(command)):
+            evidence['tests'] = sysbox_compat.go_test_outcomes(result.stdout, names)
+            if any(status != 'passed' for status in evidence['tests'].values()):
+                evidence['status'] = 'failed'
+        results.append(evidence)
         (validation / 'upstream-results.json').write_text(stable_json(results))
-        if result.returncode:
+        if evidence['status'] == 'failed':
             print(result.stdout, result.stderr, flush=True)
             raise RuntimeError('selected upstream regression failed')
     record = {'schema_version': 1, 'revision': integration_record['lock']['revision'],
-              'build_profile': proc_transfer.BUILD_PROFILE, 'architecture': LOCK['architecture'], 'launcher_python_minimum': '3.12', 'contract': proc_transfer.CONTRACT,
-              'source_lock_sha256': proc_transfer.sha256(Path('/work/project/build/proc-transfer.lock.json')),
-              'artifact_sha256': proc_transfer.inventory(validation)}
+              'build_profile': sysbox_compat.BUILD_PROFILE, 'architecture': LOCK['architecture'], 'launcher_python_minimum': '3.12', 'contract': sysbox_compat.CONTRACT,
+              'source_lock_sha256': sysbox_compat.sha256(Path('/work/project/build/sysbox-compat.lock.json')),
+              'artifact_sha256': sysbox_compat.inventory(validation)}
     (validation / 'artifacts.lock.json').write_text(stable_json(record))
 
 def main():
-    proc_transfer.architecture(LOCK['architecture'])
+    sysbox_compat.architecture(LOCK['architecture'])
     if run(['dpkg', '--print-architecture']) != LOCK['architecture']:
         raise ValueError('builder architecture differs from selected lock')
     verify_catalogue(LOCK, Path('/work/catalogue-image-digests').read_text())
@@ -321,7 +351,7 @@ def main():
                 pair_helper = root / name
                 shutil.copy2(rebuilt / name, pair_helper)
                 pair_helper.chmod(0o755)
-                binaries[name] = proc_transfer.sha256(pair_helper)
+                binaries[name] = sysbox_compat.sha256(pair_helper)
         shutil.copy2('/work/ctr', root / 'ctr')
         shutil.copy2('/work/supervisor', root / 'supervisor')
         helper('/bin/sh', root, '/bin/sh')
@@ -375,9 +405,9 @@ logToConsole: false
         metadata.append({'binary': binary, 'version': version, 'source': source, 'source_version': source_version, 'provision': 'Corresponding source archive attached to the same release, including Debian/Ubuntu packaging and patches.'})
     hashes = {str(p.relative_to(SOURCES)): hashlib.sha256(p.read_bytes()).hexdigest() for p in SOURCES.rglob('*') if p.is_file()}
     source_inputs={str(p.relative_to(Path('/work/project'))):hashlib.sha256(p.read_bytes()).hexdigest() for p in Path('/work/project').rglob('*') if p.is_file()}
-    integration_record['output_sha256'] = {name: binaries[name] for name in proc_transfer.PRODUCTION_BINARIES}
-    proc_transfer.verify_pair(LOCAL, binaries, LOCK['architecture'])
-    report = {'proc_transfer': integration_record, 'inputs': LOCK, 'build_mode':'module-lock-generation' if os.environ.get('GENERATE_MODULE_LOCKS')=='1' else 'release', 'source_inputs_sha256':source_inputs, 'sysbox_build': 'Standalone runc/mgr unpatched; fs patched with proc/sysfs/FUSE and matched static helpers. All runtime binaries and both helpers rebuilt from checksum-locked release submodule sources with read-only Go module resolution and checksum verification; linked static archives identified by GNU linker maps.', 'binary_sha256': binaries, 'supervisor_sha256': hashlib.sha256(Path('/work/supervisor').read_bytes()).hexdigest(), 'ctr_build_info':ctr_build_info, 'official_source_inventory':official_inventory, 'packages': metadata, 'source_files_sha256': hashes, 'source_provision': 'Redistribute sources.tar.gz beside all images; licenses and NOTICE are in /usr/local/share/licenses/talos-sysbox. Matching library and application sources plus this repository build scripts permit rebuilding/relinking static LGPL components.'}
+    integration_record['output_sha256'] = {name: binaries[name] for name in sysbox_compat.PRODUCTION_BINARIES}
+    sysbox_compat.verify_pair(LOCAL, binaries, LOCK['architecture'])
+    report = {'sysbox_compat': integration_record, 'inputs': LOCK, 'build_mode':'module-lock-generation' if os.environ.get('GENERATE_MODULE_LOCKS')=='1' else 'release', 'source_inputs_sha256':source_inputs, 'sysbox_build': 'Upstream mgr and its dependencies built before patching. Matched fs and runc include standard Sysbox Compat patches and ship with both static mount helpers. Runtime and helpers use checksum-locked sources and Go module inputs; linked static archives are identified by GNU linker maps.', 'binary_sha256': binaries, 'supervisor_sha256': hashlib.sha256(Path('/work/supervisor').read_bytes()).hexdigest(), 'ctr_build_info':ctr_build_info, 'official_source_inventory':official_inventory, 'packages': metadata, 'source_files_sha256': hashes, 'source_provision': 'Redistribute sources.tar.gz beside all images; licenses and NOTICE are in /usr/local/share/licenses/talos-sysbox. Matching library and application sources plus this repository build scripts permit rebuilding/relinking static LGPL components.'}
     report['ubuntu_source_fallbacks'] = source_fallbacks
     OUT.joinpath('build-metadata.json').write_text(stable_json(report))
     shutil.copy2(OUT / 'build-metadata.json', LIC / 'build-metadata.json')

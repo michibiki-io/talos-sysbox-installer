@@ -1,10 +1,11 @@
-# Proc and sysfs transfer integration / proc と sysfs transfer の取り込み
+# Sysbox Compat integration / Sysbox Compat の取り込み
 
 ## Contents / 目次
 
 - [English](#english)
   - [Source selection and updates](#source-selection-and-updates)
   - [Build and activation](#build-and-activation)
+  - [FUSE overlay and Cilium requirements](#fuse-overlay-and-cilium-requirements)
   - [Validation artifacts](#validation-artifacts)
   - [Approved operator verification](#approved-operator-verification)
   - [Evidence boundaries](#evidence-boundaries)
@@ -13,6 +14,7 @@
 - [日本語](#日本語)
   - [ソースの選択と更新](#ソースの選択と更新)
   - [ビルドと有効化](#ビルドと有効化)
+  - [FUSE overlay と Cilium の要件](#fuse-overlay-と-cilium-の要件)
   - [検証用成果物](#検証用成果物)
   - [承認後の運用者検証](#承認後の運用者検証)
   - [検証結果の範囲](#検証結果の範囲)
@@ -23,40 +25,48 @@
 
 ### Source selection and updates
 
-[build/proc-transfer.lock.json](../build/proc-transfer.lock.json) is the authoritative integration lock. It selects public upstream commit `122de40f8a8ad70973f827fe59ab9d8a60478ded` and archive SHA-256 `4ecfeffb4e3f3dc56e819da881de05a263573160918aa058ab147e4c8197a67e`. The 55-file immutable inventory includes merged upstream #11 / PR #12, correcting the fresh-mount versus inherited FUSE-only oracle contract and its callers without changing production behavior. All four production helper/patch inputs remain byte-identical to the previous approved lock. This reviewed baseline matches the Sysbox 0.7.1 component pins and implements protected nested procfs and binding the existing `/sys` tree. This profile also enables fresh nested sysfs mounts and virtual-network FUSE repairs. The same profile is built for amd64 and ARM64; ARM64 runtime verification remains UNRUN.
+[build/sysbox-compat.lock.json](../build/sysbox-compat.lock.json) pins the renamed upstream `michibiki-io/sysbox-compat` archive at `905e09e1e417364ae08ae3713ce7dfb9eab681a1`. This is the source revision selected by [sysbox-compat-nix v0.3.0](https://github.com/michibiki-io/sysbox-compat-nix/blob/v0.3.0/flake.lock), not a Nix-built binary or a moving branch. The archive has 71 files and SHA-256 `cc26ae2746096db730eb6eef87eb2df9af13c6577c5a1967638db000a3efee12`.
 
 The builder downloads the immutable public archive, verifies its actual SHA-256 and complete regular-file inventory, then checks the upstream source manifest against the downstream root/fs/runc/ipc/libs/fuse revisions and repositories. Missing files, hash/revision differences, unsupported manifests, helper contracts, archive links/path traversal and patch scope stop the build. Nothing reads an inspection checkout or private evidence at build/runtime. There is no branch-following service.
 
 Generate a candidate only after reviewing a specific upstream commit:
 
 ```sh
-python3 scripts/update_proc_transfer.py --revision FULL_COMMIT --output candidate-proc-transfer.lock.json
+python3 scripts/update_sysbox_compat.py --revision FULL_COMMIT --output candidate-sysbox-compat.lock.json
 # Review every changed input, the FD/argument contract, and component/tool compatibility.
-# After accepting the diff, explicitly replace build/proc-transfer.lock.json.
+# After accepting the diff, explicitly replace build/sysbox-compat.lock.json.
 python3 -m unittest discover -s tests -v
 python3 scripts/build.py --builder ISOLATED_BUILDER --output .build/selected-update
 python3 scripts/build_validation_image.py --builder ISOLATED_BUILDER --output .build/selected-validation
 ```
 
-The six-component adapter maps `fuse` to the existing `versions.lock.json` `sysbox-fs/bazil` pin (`nestybox/fuse`, revision `5ce319439091b08f33b149cb2482039f1b0a24fe`). The catalog must match exactly: unknown, missing or extra components, repository/revision/hash mismatches and unsupported recipe/ABI contracts fail closed. The production allowlist contains exactly `helper/proc-mount-helper.c`, `helper/sysfs-mount-helper.c`, `patches/proc-transfer.patch` and `patches/sysfs-transfer.patch`. Unknown helper/patch inputs are rejected. The proc FD/argument ABI and patch scope remain checked; the sysfs patch scope includes the local bazil dependency. The upstream mutable apt recipe is never executed.
+The adapter verifies six Sysbox 0.7.1 component pins against the selected target lock, including the local `sysbox-fs/bazil` dependency. The production allowlist contains both mount helpers, their `fuse-mount-lookup.h` header, and the proc transfer, sysfs transfer, FUSE overlay mount and standard Cilium patches. The standard Cilium file retains its upstream name, `cilium-bpf-lab.patch`. The optional warning-Agent patch and build script are retained in the verified upstream source archive but never applied or built. The two additional standard patches must match their exact changed-path allowlists. Neither changes IPC, shared libraries, mgr or Go module manifests.
 
-The updater refuses to overwrite the authoritative lock and compares all four production inputs against the previous approved lock, rejecting even self-consistent upstream hash updates that change any of those files. Relative to reviewed revision `ab02207dafe00284797f64becd214c10e1c99285`, helper SHA-256 remains `78444175cb3e046093442db8e5cad116c2310d4c4879a26d05ec0ba386217208` and proc patch SHA-256 remains `d7a6b3962fe4d58eeed0537660f226d3542bccb71dc0c29c8069b5d61fe88838`. A new ABI/build contract needs an adapter change and review. Updating checksums cannot confer support for new mount types or architectures. Repeat both installer builds, selected upstream regressions and Test CI for the published head. Record actual failures, conditional skips and unrun checks separately.
+The updater refuses to overwrite the authoritative lock. It rejects changes to any approved production file even when upstream hashes were regenerated. A change to production inputs or their ABI requires a reviewed adapter and lock update like this one.
 
 ### Build and activation
 
 The digest-pinned Go 1.26.10/Ubuntu builder, signed `20261001T000000Z` APT snapshot, finite retries, read-only Go modules and protobuf generator 1.3.2 remain effective inputs. The upstream's Go 1.27.2/generator 1.3.5 are recorded as upstream metadata, not silently adopted.
 
-Standalone runc and mgr compile first from unpatched component sources. Immediately before fs compilation, the integration applies `proc-transfer.patch` followed by `sysfs-transfer.patch` (including local bazil) with `patch --batch --forward --fuzz=0` after a successful dry-run. The nsenter C change is linked into fs only. Both static production helpers compile from the same verified archive. The builder and final extension layer assertions require a matching static triple for the selected amd64/arm64 target, root ownership and mode 0755; checkpoint tools must be absent from the production rootfs. Both installer variants consume this same verified extension OCI layout.
+Build `sysbox-mgr` first from the unpatched tree, including its local runc dependency. Apply `proc-transfer.patch`, `sysfs-transfer.patch`, `fuse-overlay-mount.patch` and `cilium-bpf-lab.patch` in that order, with a zero-fuzz dry run for each. Build both `sysbox-fs` and `sysbox-runc` from that tree. Both mount helpers are statically linked from the same source archive. The builder checks the four binaries for target architecture, static linking, root ownership and mode 0755. The extension archive verifies the expected install paths and hashes, including the ELF architecture of the CRI runtime at `/usr/local/bin/sysbox-runc`. Both installer variants consume this extension.
 
 The helper is installed at host `/usr/local/lib/containers/sysbox-fs/proc-mount-helper`, visible as backend `/proc-mount-helper`. The sysfs helper is installed alongside it at `sysfs-mount-helper`, visible as `/sysfs-mount-helper`. The supervisor sets both `--env=SYSBOX_PROC_TRANSFER_HELPER=/proc-mount-helper` and `--env=SYSBOX_SYSFS_TRANSFER_HELPER=/sysfs-mount-helper` in its actual CRI-containerd fs invocation. Caller environment variables do not configure the daemon. Owned backend supervision and mount propagation remain in place; both backends enter the CRI PID namespace and runtime registration uses the supported Talos 1.14 configuration documents. Install the complete installer in an approved maintenance operation, retaining all other required extensions. No machine-config switch or runtime filter change enables this path.
 
 `build-metadata.json` records the integration revision, original archive/file/patch/helper hashes, upstream manifest, effective Go/protoc/generator inputs, build scope and paired binary SHA-256 values. Corresponding sources include original archives, patch, effective module locks, generated protobuf sources, linker maps and build recipes. Helper static-library owners use the existing signed-snapshot source/license collection; MIT helper notices, Apache-2.0 patch notices and the complete bazil BSD terms (`LICENSES/bazil-fuse.txt`) accompany them. Source-before-binary publication, immutable tags, anonymous release pulls and original archive recovery use the existing release mechanism.
 
+### FUSE overlay and Cilium requirements
+
+Nested rootful Docker with `fuse-overlayfs` requires both transfer helpers, an outer workload with `/dev/fuse` available, the kernel's default FUSE access setting, and the kernel APIs referenced by upstream. The installer supplies both helper settings for its fs backend. Upstream sysfs transfer is opt-in via `SYSBOX_SYSFS_TRANSFER_HELPER`, which the Talos supervisor already sets. [Upstream filesystem compatibility](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/compatibility.md)
+
+Cilium perf/JIT compatibility is compiled into the matched pair and needs no experiment flag. Stock installer configuration alone does not make it available. The workload must already have delegated bpffs and a BPF token. The host must provide cgroup v2, seccomp notification support with continuation and FD injection, and cgroup-scoped perf events. A trusted host process registers each job's cgroup in the protected `/run/sysbox/perf-output-lab` file and removes the registration after the job. Existing OCI seccomp denials take precedence. Default runc notifications do not authorize the host operation or broaden supported request shapes.
+
+The fs backend bind-mounts `/run`, so it can see the host registration path when the operator provisions it. Its `/proc` is in the CRI PID context and its own `/sys/fs/cgroup` view must resolve the registered cgroup. The supervisor also binds host `/var` and `/dev` into the backend. Those binds do not provision bpffs delegation or a BPF token for the workload. The backend can use the host FUSE device if present, but the outer workload needs its own access to `/dev/fuse`. The backend does not bind host `/sys`. If the cgroup or other required resources are not visible to the component that uses them, this build cannot provide Cilium compatibility under that configuration. These are static configuration observations, not verification on Talos. [Upstream Cilium scope and prerequisites](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md)
+
 ### Validation artifacts
 
 The selected `tests/static/test_sysfs_oracle.py` runs in `build/assemble.py::build_validation`, alongside the existing proc lifecycle/verifier and sysfs/FUSE groups. Its result is recorded in `upstream-results.json`; any failure fails the build. Its 27 regressions cover differing inherited native backing, fresh checks of both views, inherited FUSE-only callers, write-policy protections, portable default interfaces/optional attributes, preserved security negatives and actual C thread/checkpoint command construction with `-Werror`, without mounts or network changes. No new packages or kernel modules are required.
 
-The fixed builder runs sysfstransfer, registration snapshot/root metadata, Network source/grandchild metadata, protected lookup/owning-container FUSE, bazil lookup identity/Getattr/READDIR dispatch, sysfs static checks and the four existing proc Go regressions and upstream `test_lifecycle.py` C/kernel tests and `test_proc_verifier.py` unprivileged syscall-stub regressions. The latter exercises the actual proc verifier entry points for all optional-entry absence combinations and rejects lost masks, read-only protections, malformed manifests and observation errors. These cover policy normalization, actual-TID acquisition without fallback, invalid-notification launch suppression, real-notification invalidation, signal/thread/process/exec lifecycle, parent-death cleanup and the helper alarm. Kernel/API failures fail the build; no seccomp relaxation obtains a pass. These tests do not run a Talos cluster.
+The build also runs the selected upstream fs FUSE overlay and Cilium tests and the runc default-notification test. It records each expected test as passed, failed, skipped or not selected in `upstream-results.json` and requires these tests to pass. The fixed builder runs sysfstransfer, registration snapshot/root metadata, Network source/grandchild metadata, protected lookup/owning-container FUSE, bazil lookup identity/Getattr/READDIR dispatch, sysfs static checks and the four existing proc Go regressions and upstream `test_lifecycle.py` C/kernel tests and `test_proc_verifier.py` unprivileged syscall-stub regressions. The latter exercises the actual proc verifier entry points for all optional-entry absence combinations and rejects lost masks, read-only protections, malformed manifests and observation errors. These cover policy normalization, actual-TID acquisition without fallback, invalid-notification launch suppression, real-notification invalidation, signal/thread/process/exec lifecycle, parent-death cleanup and the helper alarm. Kernel/API failures fail the build; no seccomp relaxation obtains a pass. These tests do not run a Talos cluster.
 
 `evidence/validation/` is separate from `evidence/rootfs/`. Its `artifacts.lock.json` records the launcher, container-exec wrapper, idle-probe program, upstream runtime sources, static proc/sysfs checkpoint helper/requester, real-path `thread-sysfs`, test-only failure helper and static ctr hashes. It also inventories the complete unchanged upstream oracle tree, copied inside the image at `/tmp/issue5-repo` during the build, before export. Both `runtime/sysfs_oracle.py` and `oracle/tests/runtime/sysfs_oracle.py`, plus `oracle/tests/static/test_sysfs_oracle.py`, are required hash-inventoried artifacts. The source lock also requires the shared module and static test. Missing, tampered or partial payloads fail closed. The launcher checks that oracle in the actual probe process root, including the hardcoded indirect observer route. No workspace path or fixture rewrite after export is needed. The checkpoint helper includes the production C source with test pauses and is never the installed helper.
 
@@ -129,7 +139,7 @@ kubectl --kubeconfig CONFIG --context CONTEXT -n OWNED_NAMESPACE exec proc-trans
 kubectl --kubeconfig CONFIG --context CONTEXT delete namespace OWNED_NAMESPACE --wait=true --timeout=120s
 ```
 
-The launcher refuses unrelated processes, pins the owned probe by pidfd, derives its mapped UID/GID for credential verification, validates the imported OCI digest, actual probe image and bwrap/Python/compiler/nsenter/unshare (util-linux)/ip (iproute2) hashes, every validation artifact hash and the installed triple/hash/ownership, and checks `/proc/BACKEND/exe` against the downstream fs hash, the running backend's helper environment/path/ownership, and its initial User/CRI PID namespaces. Containerd's selected image reference (including its CRI config-ID alias) must resolve to the locked manifest digest. The idle-probe token prevents accidental use against another workload. Production binary hashes must match the downstream build embedded in this particular validation image.
+The launcher refuses unrelated processes, pins the owned probe by pidfd, derives its mapped UID/GID for credential verification, validates the imported OCI digest, actual probe image and bwrap/Python/compiler/nsenter/unshare (util-linux)/ip (iproute2) hashes, every validation artifact hash and the installed production binaries’ hashes and ownership, and checks `/proc/BACKEND/exe` against the downstream fs hash, the running backend's helper environment/path/ownership, and its initial User/CRI PID namespaces. Containerd's selected image reference (including its CRI config-ID alias) must resolve to the locked manifest digest. The idle-probe token prevents accidental use against another workload. Production binary hashes must match the downstream build embedded in this particular validation image.
 
 Each exec allocates one private mode-0700 directory below the launcher Pod's `/tmp`, ignoring `TMPDIR`. The fixed ctr receives `--fifo-dir=/proc/OWN_PYTHON_PID/root/ABSOLUTE_PRIVATE_DIRECTORY` (the absolute path appended after `root`); hostPID and the live wrapper process let both client and CRI daemon/shim resolve the same FIFO inodes. A Pod-only `/tmp` spelling is insufficient for the daemon. The wrapper verifies directory identity/mode, keeps it alive through the exec deadline (1–600 seconds) and, on exceptions/cancellation, through the bounded 15-second deletion attempt for only its unique exec ID, then removes it. Cleanup failures remain failures requiring owned-namespace cleanup. Host containerd mounts remain read-only.
 
@@ -139,15 +149,15 @@ Actual-path execution uses ctr task exec with UID/GID 1001 and retains the runti
 
 The targets are amd64 and ARM64 Talos 1.14.5/kernel 6.18.58-talos (ARM64 runtime verification is UNRUN) with Sysbox 0.7.1, standard and VMware installers. Historical v0.3.1 proc/protection/sys-bind and supporting-runtime results are baseline evidence only. Its UID1001 bwrap fresh-sysfs shared/new Network × RW/RO diagnostic failed EPERM. The separate lower-level unshare diagnostic returned EINVAL even for its bind control; it is a different entry path. Neither old artifact nor upstream arm64/PoC results prove this changed build works on actual Talos.
 
-The inherited v0.4.0 official oracle stopped on regular `bonding_masters` after a successful fresh nested mount. Later diagnostic corrections passed ten sysfs subcases, 79 distinct proc/sysfs checks across a full run and four lifecycle replays, and seven supporting runtime checks on amd64 Talos 1.12.6/VMware. Those modified diagnostic fixtures are not packaged here and do not verify changed official artifacts. Even with identical helper/patch inputs, the new revision changes the fs embedded identity and may change output hashes; rebuild and verify the new installer/probe pair.
+The inherited v0.4.0 official oracle stopped on regular `bonding_masters` after a successful fresh nested mount. Later diagnostic corrections passed ten sysfs subcases, 79 distinct proc/sysfs checks across a full run and four lifecycle replays, and seven supporting runtime checks on amd64 Talos 1.12.6/VMware. Those modified diagnostic fixtures are not packaged here and do not verify changed official artifacts. Those results do not cover the newly built installer/probe pair.
 
 The unchanged v0.4.1 actual-Talos official suite passed the original proc/bwrap/protection checks and eight fresh-sysfs cases, then FAILED at interleave: inherited native class/net was compared with the newly entered Network. Later checks were UNRUN. A separate diagnostic found that the per-request virtual-net FUSE view matched its independent observer. That diagnostic and upstream static passes are inherited evidence only, not a pass for these rebuilt artifacts.
 
-The current source contract is `proc-sysfs-transfer-v1-thread-pidfd`; build profile `proc-sysfs-fuse-v1` is required in production metadata, artifact lock and image lock. The fs embedded commit suffix is `+proc-sysfs-transfer.REVISION12`. These distinguish proc+sysfs even when the immutable upstream revision is unchanged. Proc-only/missing/mismatched profiles, source locks, inventories and hashes fail closed. Both installers and the probe must come from the same inputs and outputs.
+The source contract for the mount helpers remains `proc-sysfs-transfer-v1-thread-pidfd`. The new production, artifact and image profile is `sysbox-compat-v1`, and both `sysbox-fs` and `sysbox-runc` embed `+sysbox-compat.REVISION12`. Their SHA-256 values and the helper hashes are recorded under `sysbox_compat` in the build metadata. Use an installer and probe from the same build inputs and outputs.
 
 Before merge, focused downstream tests, selected upstream fixed-builder tests, both installer/probe/source exports, offline release-asset checks and latest-head Test CI (static/unit/build checks on native amd64 and ARM64 runners; runtime E2E is recorded separately) must be recorded separately. A compiler/unit-test pass does not establish runtime mount behavior. Failed, conditional-skipped and UNRUN checks remain distinct. Full builds and CI are separate from the focused local edit/test stage. Talos-in-Docker is available only through explicit Test workflow_dispatch with run_runtime=true (default false), never automatically on PRs; record it as UNRUN unless separately executed. ARM64 runtime checks are UNRUN for this implementation. Native builds retain the same embedded kernel/seccomp unit and helper checks on both targets.
 
-Official publication and anonymous pulls of changed release artifacts remain **UNRUN** until release. The owner authorized a disposable amd64 sandbox for pre-merge installation, reboot and runtime checks. [The limited spike](test-evidence/issue-19-spike.json) is inherited diagnostic evidence, not validation of this final build. The rebuilt local Standard amd64 installer/probe pair passed the final Python launcher and all 79 proc/sysfs checks: [sanitized result](test-evidence/issue-19-native-proc.json). [Native evidence](test-evidence/issue-19-native.json) records producer source/binary/supervisor hashes, installed-file checks, CRI namespace identity, removal of spike-only settings, fresh supported runtime registration and owned-resource cleanup. This was a configuration reset on an existing sandbox, not a fresh OS installation. After the probe, mgr/fs restarts and Docker/privileged-child/kind/Helm/DNS/default-Pod checks passed. Talos reports no health probe for these extension services (`?`); Running and subsequent runtime success are the evidence, not a claimed health-probe pass. Unavailable disposable fixtures are UNRUN with their prerequisite reason, never silently omitted or treated as passes.
+Official publication and anonymous pulls of changed release artifacts remain **UNRUN** until release. For Issue #19, the owner authorized a disposable amd64 sandbox for installation, reboot and runtime checks with the previous binaries. [The limited spike](test-evidence/issue-19-spike.json) is inherited diagnostic evidence, not validation of this final build. The Issue #19 local Standard amd64 installer/probe pair passed the final Python launcher and all 79 proc/sysfs checks: [sanitized result](test-evidence/issue-19-native-proc.json). [Native evidence](test-evidence/issue-19-native.json) records producer source/binary/supervisor hashes, installed-file checks, CRI namespace identity, removal of spike-only settings, fresh supported runtime registration and owned-resource cleanup. This was a configuration reset on an existing sandbox, not a fresh OS installation. After the probe, mgr/fs restarts and Docker/privileged-child/kind/Helm/DNS/default-Pod checks passed. Talos reports no health probe for these extension services (`?`); Running and subsequent runtime success are the evidence, not a claimed health-probe pass. Unavailable disposable fixtures are UNRUN with their prerequisite reason, never silently omitted or treated as passes.
 
 ### Sysfs prerequisites and runtime route
 
@@ -170,7 +180,7 @@ The launcher separately enters only its owned sandbox via trusted nsenter for di
 Every item below is currently UNRUN for changed official artifacts. Execute only after release and concrete operation approval; record each result with the exact official digest/profile and sanitized evidence.
 
 1. Verify source-before-binary offering, complete licenses/notices (including bazil BSD), source/archive/config identities, immutable tags and anonymous manifest/all-blob access; verify each release asset is below 2 GiB.
-2. Approve the exact standard or VMware installer and probe digest, target and maintenance/rollback procedure. Preserve required extensions, workloads, PVCs and existing RuntimeClass. After approved install/reboot, verify fs/proc/sysfs root-owned0755 hashes, embedded identity, both helper envs, actual backend executable/namespaces, readiness and owned restart/recovery.
+2. Approve the exact standard or VMware installer and probe digest, target and maintenance/rollback procedure. Preserve required extensions, workloads, PVCs and existing RuntimeClass. After approved install/reboot, verify root ownership, mode 0755 and hashes of fs, runc and both mount helpers, embedded identity, both helper envs, actual backend executable/namespaces, readiness and owned restart/recovery.
 3. Render the dedicated probe/launcher, verify only read-only `/usr/local` and `/run/containerd` host mounts, original UID/GID1001/CapEff0/NNP1/production seccomp and fixed image/tool/oracle hashes. Run the launcher command above. Keep raw diagnostics private.
 4. Require unchanged proc original-bwrap/protection/sys-bind/nonleader/stress success; fresh sysfs shared/new Network × RW/RO and mapped-root/nonleader success; security floors, mask/RO inheritance, remount/move/detach rejection; fresh checks of both views and inherited FUSE-only interleave/dentry/write-policy, FUSE netlink/listing/metadata/offset/rewind/identity/error behavior; all proc/sysfs rejection and lifecycle matrices with owned cleanup.
 5. Run the three separately provisioned fixture categories above; record each UNRUN reason if its environment is unavailable. Failure-helper tests must never target the installed consumer. Complete-policy/dentry tests use pre-registration container protection without daemon changes. Optional dentry failure injection belongs only to the separate failure-helper daemon.
@@ -181,44 +191,25 @@ Every item below is currently UNRUN for changed official artifacts. Execute only
 
 ### ソースの選択と更新
 
-[build/proc-transfer.lock.json](../build/proc-transfer.lock.json) を取り込みの正本とします。
-公開 upstream の確認済み commit `122de40f8a8ad70973f827fe59ab9d8a60478ded` と、archive SHA-256 `4ecfeffb4e3f3dc56e819da881de05a263573160918aa058ab147e4c8197a67e` を採用します。
-55ファイルの immutable inventory に、マージ済みの上流 #11／PR #12 を含めます。
-新規 mount と継承 FUSE の oracle 契約と caller を修正し、production の動作は変更しません。
-production helper／patch 4入力の bytes は直前の承認済み lock と同一です。
-この基準は Sysbox 0.7.1 の component 固定値と一致し、保護された nested procfs と既存 `/sys` tree の bind を扱います。
-この profile は新規 nested sysfs mount と virtual-network FUSE 修正も有効にします。
-同じ profile を amd64 と ARM64 向けにビルドします。ARM64 の動作検証は UNRUN です。
+[build/sysbox-compat.lock.json](../build/sysbox-compat.lock.json) は、改名後の `michibiki-io/sysbox-compat` をコミット `905e09e1e417364ae08ae3713ce7dfb9eab681a1` に固定します。[sysbox-compat-nix v0.3.0](https://github.com/michibiki-io/sysbox-compat-nix/blob/v0.3.0/flake.lock) が採用したソースで、Nix で生成されたバイナリは使いません。アーカイブは71ファイルで、SHA-256 は `cc26ae2746096db730eb6eef87eb2df9af13c6577c5a1967638db000a3efee12` です。
 
 builder は公開 immutable archive を取得し、実際の SHA-256、全通常ファイルの hash、upstream manifest、root/fs/runc/ipc/libs/fuse の revision と repository を照合します。
 不足、不一致、未対応の manifest/helper 契約、archive の link や path traversal、patch 範囲の違いで停止します。
 調査用 checkout や非公開の証跡を build/runtime の入力にせず、floating branch の自動追従も行いません。
 
-更新時は特定 commit をレビューし、英語節の `scripts/update_proc_transfer.py` で新しい候補ファイルを生成します。
+更新時は特定 commit をレビューし、英語節の `scripts/update_sysbox_compat.py` で新しい候補ファイルを生成します。
 6 component adapter は `fuse` を既存 `versions.lock.json` の `sysbox-fs/bazil` pin（`nestybox/fuse`、revision `5ce319439091b08f33b149cb2482039f1b0a24fe`）へ対応させます。
 component 集合の不足、追加、未知の項目、repository/revision/hash の不一致、未対応の recipe/ABI 契約は拒否します。
-production の許可入力は `helper/proc-mount-helper.c`、`helper/sysfs-mount-helper.c`、`patches/proc-transfer.patch`、`patches/sysfs-transfer.patch` の4個です。
-未知の helper／patch は拒否し、proc の FD／引数 ABI と patch 範囲を維持します。
-sysfs patch は local bazil を含みます。
-upstream の mutable apt recipe は実行しません。
+本番入力は、2個のマウントヘルパーと共有ヘッダー `fuse-mount-lookup.h`、proc transfer、sysfs transfer、FUSE overlay mount、標準 Cilium の4パッチです。標準 Cilium パッチは上流のファイル名 `cilium-bpf-lab.patch` を維持します。別配布の warning Agent 用パッチとビルドスクリプトは照合対象のソースアーカイブに含まれますが、適用もビルドもしません。追加2パッチの変更先はパス単位の許可リストと完全一致させ、IPC、共有ライブラリ、mgr、Go モジュール定義に触れないことを確かめます。
 
-updater は正本の上書きを拒否し、4個の production 入力を直前の承認済み lock と比較します。
-upstream manifest の hash を同時に更新しても、いずれかの production 実ファイルが変われば拒否します。
-既レビュー revision `ab02207dafe00284797f64becd214c10e1c99285` と比較して、helper SHA-256 は `78444175cb3e046093442db8e5cad116c2310d4c4879a26d05ec0ba386217208`、proc patch SHA-256 は `d7a6b3962fe4d58eeed0537660f226d3542bccb71dc0c29c8069b5d61fe88838` のままです。
-変更する入力、FD と引数の契約、component と tool の互換性を確認した後、正本を明示的に置き換えます。
-新しい ABI/build 契約には adapter の変更とレビューが必要です。
-両 installer のビルド、upstream 回帰検査、公開 head の Test CI を再実行し、失敗、条件付き skip、未実施を区別します。
+候補を生成する updater は正本を上書きせず、上流がハッシュを更新していても、承認済みの本番入力と異なる候補を拒否します。本番入力や ABI を変える場合は、今回と同様に取り込み処理とロックをレビューします。
 
 ### ビルドと有効化
 
 既存の digest 固定 Go 1.26.10/Ubuntu builder、署名付き APT snapshot `20261001T000000Z`、有限 retry、read-only Go module、protobuf generator 1.3.2 を使います。
 upstream の Go 1.27.2/generator 1.3.5 は metadata として記録し、無断で採用しません。
 
-単体 runc と mgr を未パッチのソースで先にコンパイルします。
-fs のコンパイル直前に dry-run と `patch --batch --forward --fuzz=0` を実行し、`proc-transfer.patch`、`sysfs-transfer.patch` の順で適用し、local bazil と fs へリンクする runc nsenter を含めて変更します。
-同じ検証済み archive から static production helper 2個を生成します。
-builder と最終 extension layer の検査は、選択した amd64／arm64 の static triple、root 所有、mode 0755、production rootfs 内に検査 helper がないことを要求します。
-両 installer は、この共通 extension OCI layout を使います。
+`sysbox-mgr` はローカルの runc 依存も含めて未パッチの状態で先にビルドします。その後、proc transfer、sysfs transfer、FUSE overlay mount、標準 Cilium の順に各パッチを dry-run し、fuzz なしで適用します。パッチ済みの同じツリーから `sysbox-fs` と `sysbox-runc` をビルドし、同じアーカイブから2個のマウントヘルパーを静的リンクします。ビルド時に4実行ファイルのアーキテクチャ、静的リンク、root 所有、モード0755を確認します。両 installer が使う共通 extension では配置先とハッシュを照合し、CRI 用の `/usr/local/bin/sysbox-runc` は ELF アーキテクチャも確認します。
 
 helper の host path は `/usr/local/lib/containers/sysbox-fs/proc-mount-helper`、backend 内の path は `/proc-mount-helper` です。
 sysfs helper も同じ場所の `sysfs-mount-helper` として配置し、backend 内では `/sysfs-mount-helper` になります。
@@ -233,12 +224,22 @@ provenance は revision、元 archive と各入力の hash、patch/helper の ha
 helper が実際にリンクした static library の package にも、既存の署名付き snapshot から対応ソースと license を収集します。
 MIT helper、Apache-2.0 patch、bazil BSD 全条項（`LICENSES/bazil-fuse.txt`）を収録し、ソース先行公開、tag 不変、匿名 pull、元 archive の復旧は既存 release 機構を使います。
 
+### FUSE overlay と Cilium の要件
+
+入れ子の rootful Docker で `fuse-overlayfs` を使うには、両方の transfer helper、外側ワークロードから利用できる `/dev/fuse`、カーネルの既定の FUSE アクセス設定と上流が定めるカーネル API が必要です。上流では `SYSBOX_SYSFS_TRANSFER_HELPER` を設定すると sysfs transfer が有効になります。Talos の supervisor はすでにこの設定を行っています。[上流のファイルシステム互換条件](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/compatibility.md)
+
+Cilium の perf/JIT 互換は2本のバイナリに組み込まれ、試験フラグは不要です。標準 installer を導入しただけでは利用できません。ワークロードには委譲済み bpffs と BPF トークンが必要です。ホストには cgroup v2、要求の続行と FD 注入が可能な seccomp 通知、cgroup 単位の perf イベントが必要です。信頼できるホストプロセスが、保護された `/run/sysbox/perf-output-lab` にジョブごとの cgroup を登録し、終了後に登録を削除します。runc が既定で通知を送ってもホスト側の認可にはならず、既存の OCI seccomp による拒否が優先されます。
+
+fs backend は `/run` を bind mount するため、ホストが用意した登録ファイルを参照できる構成です。`/proc` は CRI の PID コンテキストを使います。登録した cgroup は backend 自身の `/sys/fs/cgroup` から参照できる必要があります。supervisor はホストの `/var` と `/dev` も backend に bind mount しますが、これらはワークロードへの bpffs 委譲や BPF トークンの発行を行うものではありません。backend がホストの FUSE デバイスを参照できても、外側ワークロードには別途 `/dev/fuse` へのアクセスが必要です。ホストの `/sys` は backend に bind mount しません。必要な資源を利用側から参照できない構成では、このビルドに機能が含まれていても利用できません。ここで確認したのは構成上の条件であり、Talos での実動作は未検証です。[上流の Cilium 互換範囲と前提](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md)
+
 ### 検証用成果物
 
 `build/assemble.py::build_validation` で `tests/static/test_sysfs_oracle.py` を既存の proc lifecycle／verifier、sysfs／FUSE 群とともに選択実行します。
 結果は `upstream-results.json` に記録し、失敗時は build を失敗させます。
 27回帰検査で、継承 native backing の差、新規 mount の両 view、継承 FUSE 専用 caller、write-policy 保護、既定 interface／任意属性の移植性、保護違反の拒否、C thread／checkpoint の実 command 構築を `-Werror` で検査し、mount や Network の変更は行いません。
 新しい package や kernel module は不要です。
+
+選択した上流の fs FUSE overlay／Cilium テストと runc の既定通知テストも実行します。`upstream-results.json` に各テストの合格、失敗、スキップ、未選択を記録し、すべての合格をビルドの条件とします。
 
 固定 builder で sysfstransfer、登録 snapshot／root metadata、Network source／grandchild metadata、FUSE 保護 lookup／owning container、bazil identity／Getattr／READDIR dispatch、sysfs static 検査、既存 proc Go 回帰4件、`test_lifecycle.py`、非 privileged の syscall stub を使う `test_proc_verifier.py` を実行します。
 後者は実 proc verifier の entry point を使い、任意項目の不在の全組み合わせを検査し、mask や read-only 保護の欠落、不正な manifest、観測エラーを拒否します。
@@ -327,7 +328,7 @@ workstation の Docker へ load するだけでは Talos の CRI に入りませ
 英語節に実行 command と結果の取得手順を示します。
 
 launcher は無関係な workload を拒否し、専用 probe を pidfd で固定します。
-UID/GID map、import 済み OCI digest、実 probe image と bwrap/Python/compiler/nsenter/unshare（util-linux）/ip（iproute2）の hash、全検証 artifact の hash、導入した triple の hash と所有権、実 fs backend の `/proc/BACKEND/exe` hash、helper の環境変数と path と所有権、initial User namespace と CRI PID namespace を照合します。
+UID/GID map、import 済み OCI digest、実 probe image と bwrap/Python/compiler/nsenter/unshare（util-linux）/ip（iproute2）の hash、全検証 artifact の hash、導入した本番実行ファイルのハッシュと所有権、実 fs backend の `/proc/BACKEND/exe` hash、helper の環境変数と path と所有権、initial User namespace と CRI PID namespace を照合します。
 CRI の config-ID alias を含む実 container image が、固定 manifest digest を指すことも確認します。
 各 exec は launcher Pod の `/tmp` に mode 0700 の private directory を一つ作り、`TMPDIR` は使いません。
 固定 ctr に `--fifo-dir=/proc/OWN_PYTHON_PID/root/ABSOLUTE_PRIVATE_DIRECTORY`（`root` の後に private directory の絶対 path を続ける）を指定します。
@@ -363,17 +364,14 @@ UID1001 bwrap の新規 sysfs は、共有／新規 Network × RW／RO の4条�
 継承した v0.4.0 の公式 oracle は、新規 nested mount の成功後、通常属性 `bonding_masters` で停止しました。
 その後の診断用補正では amd64 Talos 1.12.6／VMware で sysfs 10 subcase、全体実行と lifecycle 4再実行にわたる proc／sysfs 79種類、補助 runtime 7検査が成功しました。
 この変更には診断用 fixture を収録せず、その結果を変更後の正式成果物の検証には使いません。
-helper／patch 入力が同じでも、新 revision は fs の埋め込み identity を変え、出力 hash も変わり得るため、新しい installer／probe の組を再ビルドして照合します。
+この結果は更新後の installer と probe には適用できません。
 
 変更していない v0.4.1 の実 Talos 公式 suite は、元の proc／bwrap／保護検査と新規 sysfs 8条件に成功した後、interleave で FAILED となりました。
 継承した native class/net を新しく入った Network と比較したためで、後続検査は UNRUN でした。
 別の診断では、要求ごとの virtual-net FUSE view が独立 observer と一致しました。
 この診断と上流 static 検査の成功は継承した参考情報であり、新成果物の実機検証の成功を示しません。
 
-source contract は `proc-sysfs-transfer-v1-thread-pidfd`、production metadata／artifact lock／image lock の必須 profile は `proc-sysfs-fuse-v1` です。
-fs の埋め込み commit suffix は `+proc-sysfs-transfer.REVISION12` です。
-上流 revision が同じでも proc-only と区別し、profile 不足／不一致、source lock、inventory、hash の不一致を拒否します。
-両 installer と probe は同じ入力と出力で照合します。
+マウントヘルパーのソース契約は `proc-sysfs-transfer-v1-thread-pidfd` のままです。本番メタデータ、検証用成果物、イメージロックのプロファイルは `sysbox-compat-v1` に更新します。`sysbox-fs` と `sysbox-runc` の埋め込みコミットには `+sysbox-compat.REVISION12` が付きます。両バイナリとヘルパーの SHA-256 はビルドメタデータの `sysbox_compat` に記録します。同じ入出力から生成した installer と probe を組み合わせます。
 
 merge 前には、focused 下流検査、固定 builder の選択上流検査、両 installer／probe／対応ソース、offline release asset 検査、最新 head の Test CI（native amd64／ARM64 の静的検査、ユニットテスト、ビルド）を別々に記録します。
 compile／unit test の成功だけでは mount 動作を証明しません。
@@ -383,9 +381,9 @@ Talos-in-Docker は Test の workflow_dispatch で `run_runtime=true`（既定 f
 native ビルド内の kernel／seccomp ユニット検査と helper 検査は両アーキテクチャで同じ条件を維持します。
 
 変更後の正式 release の公開と匿名 pull は、公開まで UNRUN です。
-所有者は使い捨て amd64 sandbox への導入、reboot、runtime 検証を承認しています。
+Issue #19 では、更新前のバイナリを対象に、使い捨て amd64 sandbox での導入、再起動、実動作検証が承認されました。
 [限定的な spike](test-evidence/issue-19-spike.json) は診断の参考情報であり、最終ビルドの検証結果ではありません。
-再ビルドしたローカル Standard amd64 installer／probe の組では、最終 Python launcher と proc/sysfs 79項目が成功しました。[安全に整えた結果](test-evidence/issue-19-native-proc.json) と [実測証跡](test-evidence/issue-19-native.json) に、producer の source／binary／supervisor hash、導入済みファイルの照合、CRI namespace、spike 設定除去後の新規登録と後始末を記録しています。既存 sandbox の設定初期化であり、OS の新規インストールではありません。probe 後に mgr/fs を再起動し、Docker／privileged child／kind／Helm／DNS／通常 Pod の検査も成功しました。extension service に Talos の health probe はなく表示は `?` です。Running と後続の runtime 成功を根拠とし、health probe の成功とは扱いません。
+Issue #19 のローカル Standard amd64 installer／probe の組では、最終 Python launcher と proc/sysfs 79項目が成功しました。[安全に整えた結果](test-evidence/issue-19-native-proc.json) と [実測証跡](test-evidence/issue-19-native.json) に、producer の source／binary／supervisor hash、導入済みファイルの照合、CRI namespace、spike 設定除去後の新規登録と後始末を記録しています。既存 sandbox の設定初期化であり、OS の新規インストールではありません。probe 後に mgr/fs を再起動し、Docker／privileged child／kind／Helm／DNS／通常 Pod の検査も成功しました。extension service に Talos の health probe はなく表示は `?` です。Running と後続の runtime 成功を根拠とし、health probe の成功とは扱いません。
 使い捨て fixture の環境がなければ、前提条件を理由として UNRUN と記録し、省略や成功扱いをしません。
 
 ### sysfs の前提と実行経路
@@ -426,7 +424,7 @@ Lookup／Getattr／Readlink、真の不在、backing symlink 拒否、取得エ�
 release と具体的操作の承認後にだけ実施し、正式 digest／profile と安全に整えた証跡に各結果を対応させます。
 
 1. source 先行公開、bazil BSD を含む全 license／notice、source／archive／config identity、immutable tag、匿名 manifest／全 blob、各 asset の 2 GiB 未満を照合します。
-2. standard／VMware installer と probe の正確な digest、対象、保守／rollback 手順を承認します。必要な extension、workload、PVC、RuntimeClass を保持し、承認した導入／reboot 後に fs／proc／sysfs の root 所有0755 hash、埋め込み identity、両 helper env、実 backend exe／namespace、readiness、所有 restart／recovery を照合します。
+2. standard／VMware installer と probe の正確な digest、対象、保守／rollback 手順を承認します。必要な extension、workload、PVC、RuntimeClass を保持し、承認した導入／reboot 後に fs／runc と両マウントヘルパーの root 所有、モード0755、ハッシュ、埋め込み identity、両 helper env、実 backend exe／namespace、readiness、所有 restart／recovery を照合します。
 3. 専用 probe／launcher を生成し、host mount が read-only `/usr/local` と `/run/containerd` だけであること、元の UID/GID1001／CapEff0／NNP1／production seccomp、image／tool／oracle hash を確認します。英語節の launcher command を実行し、生ログは非公開に保ちます。
 4. 元の proc bwrap／保護／sys-bind／非 leader／stress、新規 sysfs の共有／新規 Network × RW／RO、mapped-root／非 leader、floor／mask／RO 継承、remount／move／detach 拒否、新規 mount の両 view と継承 FUSE 専用 interleave／dentry／write-policy、FUSE netlink／一覧／metadata／offset／rewind／identity／error、全 proc／sysfs 拒否／lifecycle と所有 cleanup の成功を要求します。
 5. 上記3分類の別環境 fixture を実行し、環境がなければ分類ごとの UNRUN 理由を記録します。failure helper は稼働 consumer に使いません。完全 policy／dentry は daemon を変更せず登録前の保護設定を使います。任意の dentry failure injection は別の failure-helper daemon だけで行います。

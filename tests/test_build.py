@@ -1,4 +1,5 @@
 import importlib.util
+import gzip
 import hashlib
 import io
 import json
@@ -272,8 +273,8 @@ class BuildTests(unittest.TestCase):
         binaries = {name: hashlib.sha256(name.encode()).hexdigest() for name in
                     ('sysbox-runc', 'sysbox-mgr', 'sysbox-fs', 'proc-mount-helper', 'sysfs-mount-helper')}
         metadata = {'binary_sha256': binaries, 'supervisor_sha256': 'b'*64,
-                    'proc_transfer': {'build_profile': 'proc-sysfs-fuse-v1', 'output_sha256': {
-                        name: binaries[name] for name in ('sysbox-fs', 'proc-mount-helper', 'sysfs-mount-helper')}}}
+                    'sysbox_compat': {'build_profile': 'sysbox-compat-v1', 'output_sha256': {
+                        name: binaries[name] for name in ('sysbox-fs', 'sysbox-runc', 'proc-mount-helper', 'sysfs-mount-helper')}}}
         paths = validation.installed_hashes(metadata)
         self.assertEqual(len(paths), 8)
         for name in ('proc-mount-helper', 'sysfs-mount-helper'):
@@ -282,10 +283,10 @@ class BuildTests(unittest.TestCase):
         import copy
         for failure in ('profile', 'missing', 'unknown', 'mismatch'):
             changed = copy.deepcopy(metadata)
-            if failure == 'profile': changed['proc_transfer']['build_profile'] = 'proc-only'
+            if failure == 'profile': changed['sysbox_compat']['build_profile'] = 'proc-only'
             if failure == 'missing': del changed['binary_sha256']['sysfs-mount-helper']
             if failure == 'unknown': changed['binary_sha256']['future-helper'] = 'c'*64
-            if failure == 'mismatch': changed['proc_transfer']['output_sha256']['sysfs-mount-helper'] = 'd'*64
+            if failure == 'mismatch': changed['sysbox_compat']['output_sha256']['sysfs-mount-helper'] = 'd'*64
             with self.subTest(failure=failure), self.assertRaises(RuntimeError): validation.installed_hashes(changed)
 
     def probe_inputs(self, root, arch='amd64'):
@@ -293,7 +294,7 @@ class BuildTests(unittest.TestCase):
         image = 'ghcr.io/example/talos-sysbox-proc-transfer-probe:v0.1.0-talos-v1.12.6' + ('-arm64' if arch == 'arm64' else '')
         build.retag_archive(root/'extension.tar', root/'probe-image.tar', image)
         config = build.archive_config_digest(root/'probe-image.tar')
-        inputs['probe'] = {'image': image, 'test_image_lock': {'schema_version': 1, 'build_profile': 'proc-sysfs-fuse-v1',
+        inputs['probe'] = {'image': image, 'test_image_lock': {'schema_version': 1, 'build_profile': 'sysbox-compat-v1',
             'test_images': {'proc_transfer_probe': {'architecture': arch, 'local_tag': image, 'oci_digest': 'sha256:local',
             'config_digest': config, 'anonymous_pull_verified': False, 'distribution': 'local-archive-import-only'}}}}
         inputs['image_config_digests'][image] = config
@@ -443,7 +444,8 @@ class BuildTests(unittest.TestCase):
                 gate.assert_called_once_with(inputs, root)
                 lookup.assert_not_called(); run.assert_not_called()
 
-    def probe_layer_archive(self, archive, secondary=None, *, config_count=None, history_count=None, extra_layer=False):
+    def probe_layer_archive(self, archive, secondary=None, *, config_count=None, history_count=None,
+                            extra_layer=False, compress=False, changed_payload=False):
         def layer_bytes(members):
             buf = io.BytesIO()
             with tarfile.open(fileobj=buf, mode='w') as layer:
@@ -463,9 +465,14 @@ class BuildTests(unittest.TestCase):
         diff_ids = ['sha256:' + hashlib.sha256(data).hexdigest() for data in layers]
         if config_count is not None:
             diff_ids = (diff_ids * 3)[:config_count]
-        config = {'rootfs': {'type': 'layers', 'diff_ids': diff_ids},
+        config = {'architecture': 'amd64', 'os': 'linux',
+                  'rootfs': {'type': 'layers', 'diff_ids': diff_ids},
                   'history': [{'created_by': 'WORKDIR /home/probe'}] *
                              (len(layers) if history_count is None else history_count)}
+        if changed_payload:
+            layers[0] = layers[0].replace(b'current payload', b'changed payload')
+        if compress:
+            layers = [gzip.compress(data, mtime=0) for data in layers]
         with tarfile.open(archive, 'w') as tf:
             for name, data in [('manifest.json', json.dumps([{'Config': 'config.json', 'Layers': names}]).encode()),
                                ('config.json', json.dumps(config).encode()), *zip(names, layers)]:
@@ -510,6 +517,28 @@ class BuildTests(unittest.TestCase):
                     self.probe_layer_archive(archive, [member])
                     with self.assertRaises(RuntimeError):
                         probe_build.verify_flattened_archive(archive)
+
+    def test_containerd_docker_archive_checks_decoded_diff_ids_and_exports_valid_oci_layers(self):
+        with tempfile.TemporaryDirectory() as work:
+            archive = Path(work) / 'containerd-image.tar'
+            secondary = [('home/probe', tarfile.DIRTYPE, b'')]
+            self.probe_layer_archive(archive, secondary, compress=True)
+            proof = probe_build.verify_flattened_archive(archive)
+            self.assertEqual(proof['workdir_metadata_directories'], ['home/probe'])
+            output = Path(work) / 'oci'
+            manifest_digest = build.docker_to_oci(archive, output)
+            blobs = output / 'blobs' / 'sha256'
+            manifest = json.loads((blobs / manifest_digest.removeprefix('sha256:')).read_bytes())
+            config = json.loads((blobs / manifest['config']['digest'].removeprefix('sha256:')).read_bytes())
+            for layer, diff_id in zip(manifest['layers'], config['rootfs']['diff_ids'], strict=True):
+                self.assertEqual(layer['mediaType'], 'application/vnd.oci.image.layer.v1.tar')
+                payload = (blobs / layer['digest'].removeprefix('sha256:')).read_bytes()
+                self.assertEqual('sha256:' + hashlib.sha256(payload).hexdigest(), diff_id)
+                with tarfile.open(fileobj=io.BytesIO(payload), mode='r:') as decoded:
+                    self.assertTrue(decoded.getmembers())
+            self.probe_layer_archive(archive, secondary, compress=True, changed_payload=True)
+            with self.assertRaisesRegex(RuntimeError, 'diff ID mismatch'):
+                probe_build.verify_flattened_archive(archive)
 
     def test_probe_export_rejects_incoherent_counts_and_diffids(self):
         with tempfile.TemporaryDirectory() as work:

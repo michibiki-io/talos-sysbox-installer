@@ -11,22 +11,23 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECT_SCRIPTS = ('build.py','publish.py','build_validation_image.py','update_proc_transfer.py',
+PROJECT_SCRIPTS = ('build.py','publish.py','build_validation_image.py','update_sysbox_compat.py',
                    'proc_transfer_operator.py','oracle_disk.py','disk_artifacts.py')
 import sys
 sys.path.insert(0, str(ROOT / 'build'))
-import proc_transfer
+import sysbox_compat
 
 
 def select_lock(path=None, target=None):
     if target is not None:
-        proc_transfer.architecture(target)
+        sysbox_compat.architecture(target)
     path = Path(path) if path else ROOT / ('versions.arm64.lock.json' if target == 'arm64' else 'versions.lock.json')
     lock = json.loads(path.read_text())
-    actual = proc_transfer.architecture(lock['architecture'])
+    actual = sysbox_compat.architecture(lock['architecture'])
     if target is not None and actual != target:
         raise ValueError('selected lock architecture does not match target')
     return path, lock
@@ -36,7 +37,7 @@ def archive_platform(archive, target=None):
     with tarfile.open(archive) as tf:
         entry, = json.load(tf.extractfile('manifest.json'))
         config = json.load(tf.extractfile(entry['Config']))
-    actual = proc_transfer.architecture(config['architecture'])
+    actual = sysbox_compat.architecture(config['architecture'])
     if config['os'] != 'linux' or (target is not None and actual != target):
         raise ValueError('image archive platform does not match target')
     return {'architecture': actual, 'os': 'linux'}
@@ -60,6 +61,18 @@ def composition(lock, custom, variant):
     return {'variant': variant, 'architecture': lock['architecture'], 'talos': lock['talos'], 'sysbox': lock['sysbox'], 'imager': lock['imager'], 'base_installer': lock['base_installer'], 'catalogue': lock['catalogue'], 'extensions': [custom, *images]}
 
 
+@contextmanager
+def uncompressed_image_layer(stream):
+    """Docker image stores may save the layer as raw tar or a gzip blob."""
+    magic = stream.read(2)
+    stream.seek(0)
+    if magic == b'\x1f\x8b':
+        with gzip.GzipFile(fileobj=stream, mode='rb') as decoded:
+            yield decoded
+    else:
+        yield stream
+
+
 def docker_to_oci(archive, output):
     platform = archive_platform(archive)
     output.mkdir()
@@ -72,7 +85,10 @@ def docker_to_oci(archive, output):
     with tarfile.open(archive) as tf:
         entry, = json.load(tf.extractfile('manifest.json'))
         config = blob(tf.extractfile(entry['Config']).read(), 'application/vnd.oci.image.config.v1+json')
-        layers = [blob(tf.extractfile(p).read(), 'application/vnd.oci.image.layer.v1.tar') for p in entry['Layers']]
+        layers = []
+        for path in entry['Layers']:
+            with tf.extractfile(path) as raw, uncompressed_image_layer(raw) as layer:
+                layers.append(blob(layer.read(), 'application/vnd.oci.image.layer.v1.tar'))
     manifest = blob(json.dumps({'schemaVersion': 2, 'mediaType': 'application/vnd.oci.image.manifest.v1+json', 'config': config, 'layers': layers}, separators=(',', ':')).encode(), 'application/vnd.oci.image.manifest.v1+json')
     manifest['platform'] = platform
     (output / 'index.json').write_text(json.dumps({'schemaVersion':2,'manifests':[manifest]}))
@@ -144,7 +160,7 @@ def main():
     p.add_argument('--network', choices=('default','host'), default='default')
     p.add_argument('--output', type=Path)
     p.add_argument('--lock', type=Path)
-    p.add_argument('--arch', choices=tuple(proc_transfer.ELF_MACHINES))
+    p.add_argument('--arch', choices=tuple(sysbox_compat.ELF_MACHINES))
     p.add_argument('--extension-only', action='store_true')
     p.add_argument('--with-probe', action='store_true', help='Include the optional fixed-source probe in existing release inputs')
     a = p.parse_args()
@@ -173,7 +189,7 @@ def main():
         shutil.copy2(a.lock, context / 'versions.lock.json')
         shutil.copy2(ROOT / 'LICENSE', context / 'LICENSE')
         common = ['docker','buildx','build','--builder',a.builder,'--network',a.network,'--platform','linux/'+arch,'--build-arg','GO_IMAGE='+lock['go'],'--build-arg','UBUNTU_IMAGE='+lock['ubuntu'],'--build-arg','APT_SNAPSHOT='+lock['apt_snapshot'],'--build-arg','CATALOGUE_IMAGE='+lock['catalogue'],'-f',str(context/'build/Dockerfile')]
-        proc_transfer.load_lock(context / 'build/proc-transfer.lock.json')
+        sysbox_compat.load_lock(context / 'build/sysbox-compat.lock.json')
         # Export into a fresh staging directory; failed builds cannot mix old
         # paired binaries, validation artifacts or source files with new ones.
         with tempfile.TemporaryDirectory(prefix='evidence-', dir=out) as staging:
@@ -183,7 +199,7 @@ def main():
         run([*common,'--target','extension','--load','-t',extension,str(context)])
     run(['docker','save','-o',str(out/'extension.tar'),extension])
     metadata = json.loads((out/'evidence/build-metadata.json').read_text())
-    assertions = proc_transfer.verify_extension_archive(out/'extension.tar', metadata)
+    assertions = sysbox_compat.verify_extension_archive(out/'extension.tar', metadata)
     (out/'extension-assertions.json').write_text(json.dumps(assertions, indent=2)+'\n')
     oci = out / 'extension-oci'
     if oci.exists(): shutil.rmtree(oci)

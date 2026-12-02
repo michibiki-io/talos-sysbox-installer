@@ -23,10 +23,11 @@ import time
 BASE = Path('/opt/proc-transfer')
 CRI_SOCKET = '/run/containerd/containerd.sock'
 CONTRACT = 'proc-sysfs-transfer-v1-thread-pidfd'
-BUILD_PROFILE = 'proc-sysfs-fuse-v1'
+BUILD_PROFILE = 'sysbox-compat-v1'
 ELF_MACHINES = {'amd64': 62, 'arm64': 183}
 HOST_ARCHITECTURES = {'x86_64': 'amd64', 'aarch64': 'arm64'}
-PRODUCTION_BINARIES = ('sysbox-fs', 'proc-mount-helper', 'sysfs-mount-helper')
+BACKEND_BINARIES = ('sysbox-fs', 'proc-mount-helper', 'sysfs-mount-helper')
+PRODUCTION_BINARIES = (*BACKEND_BINARIES, 'sysbox-runc')
 VALIDATION_BINARIES = ('ctr', 'helper-checkpoint', 'checkpoint-requester', 'sysfs-checkpoint', 'checkpoint-sysfs', 'thread-sysfs', 'sysfs-failure-helper')
 REQUIRED_ARTIFACTS = {'launcher.py', 'runtime_exec.py', 'probe_idle.py', 'ctr',
                       *VALIDATION_BINARIES, 'sysfs_runtime.py', 'upstream-results.json',
@@ -197,23 +198,23 @@ def run(args):
     if image not in allowed or len(image_rows) != 1 or image_rows[0][2] != probe_image['oci_digest']:
         raise ValueError('owned probe is not using the locked imported image')
     metadata = json.loads(args.metadata.read_text())
-    if metadata['proc_transfer'].get('build_profile') != BUILD_PROFILE:
+    if metadata['sysbox_compat'].get('build_profile') != BUILD_PROFILE:
         raise ValueError('validation/production build profile mismatch')
-    if metadata['build_mode'] != 'release' or artifacts['revision'] != metadata['proc_transfer']['lock']['revision']:
+    if metadata['build_mode'] != 'release' or artifacts['revision'] != metadata['sysbox_compat']['lock']['revision']:
         raise ValueError('validation/production revision mismatch')
-    outputs = metadata['proc_transfer'].get('output_sha256', {})
+    outputs = metadata['sysbox_compat'].get('output_sha256', {})
     if set(outputs) != set(PRODUCTION_BINARIES) or any(outputs[name] != metadata['binary_sha256'][name] for name in outputs):
-        raise ValueError('production triple inventory mismatch')
-    source_digest = metadata['source_inputs_sha256']['build/proc-transfer.lock.json']
+        raise ValueError('production output inventory mismatch')
+    source_digest = metadata['source_inputs_sha256']['build/sysbox-compat.lock.json']
     if source_digest != artifacts['source_lock_sha256']:
         raise ValueError('validation/production source lock mismatch')
     local = Path('/usr/local')
     for name in PRODUCTION_BINARIES:
-        path = local / 'lib/containers/sysbox-fs' / name
+        path = local / ('bin' if name == 'sysbox-runc' else 'lib/containers/sysbox-fs') / name
         st = path.stat()
         if path.is_symlink() or st.st_uid != 0 or st.st_gid != 0 or st.st_mode & 0o777 != 0o755 or digest(path) != metadata['binary_sha256'][name]:
-            raise ValueError('installed triple hash/ownership mismatch')
-    for name in ('sysbox-runc', 'sysbox-mgr', 'sysbox-fs'):
+            raise ValueError('installed production payload hash/ownership mismatch')
+    for name in ('sysbox-mgr', 'sysbox-fs'):
         if digest(local / 'bin' / name) != metadata['binary_sha256'][name]:
             raise ValueError('installed runtime front path mismatch')
     for daemon in ('sysbox-mgr', 'sysbox-fs'):
@@ -243,7 +244,7 @@ def run(args):
             raise ValueError('dedicated probe contains unexpected processes before verification')
         result = {'architecture': architecture, 'kernel': os.uname().release,
                   'namespace_context': 'cri', 'production_metadata_sha256': digest(args.metadata),
-                  'revision': artifacts['revision'], 'runtime_binary_sha256': metadata['proc_transfer']['output_sha256'],
+                  'revision': artifacts['revision'], 'runtime_binary_sha256': metadata['sysbox_compat']['output_sha256'],
                   'build_profile': BUILD_PROFILE, 'validation_image_oci_digest': probe_image['oci_digest'],
                   'unrun': {'failure_helper_injection': 'Requires separately approved disposable daemon; installed consumer is never reconfigured',
                             'complete_policy_dentry': 'Requires disposable container with masks, RO paths and nested protection before registration',

@@ -13,7 +13,7 @@ from pathlib import Path
 import build
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'build'))
-import proc_transfer
+import sysbox_compat
 
 
 def verify_flattened_archive(archive):
@@ -39,10 +39,12 @@ def verify_flattened_archive(archive):
         metadata_directories = []
         payload_files = 0
         for index, (name, diff_id) in enumerate(zip(layers, diff_ids)):
-            with regular_file(name) as raw:
-                if 'sha256:' + hashlib.file_digest(raw, 'sha256').hexdigest() != diff_id:
+            # Diff IDs describe the uncompressed tar, including its padding.
+            with regular_file(name) as raw, build.uncompressed_image_layer(raw) as decoded:
+                if 'sha256:' + hashlib.file_digest(decoded, 'sha256').hexdigest() != diff_id:
                     raise RuntimeError('probe layer diff ID mismatch')
-            with regular_file(name) as raw, tarfile.open(fileobj=raw, mode='r|') as layer:
+            with regular_file(name) as raw, build.uncompressed_image_layer(raw) as decoded, \
+                    tarfile.open(fileobj=decoded, mode='r|') as layer:
                 for member in layer:
                     parts = member.name.rstrip('/').split('/')
                     if parts and parts[0] == '.':
@@ -75,7 +77,7 @@ def main():
     p.add_argument('--image', help='Optional immutable release tag; build/export only')
     p.add_argument('--production-metadata', type=Path)
     p.add_argument('--lock', type=Path)
-    p.add_argument('--arch', choices=tuple(proc_transfer.ELF_MACHINES))
+    p.add_argument('--arch', choices=tuple(sysbox_compat.ELF_MACHINES))
     p.add_argument('--network', choices=('default', 'host'), default='default')
     a = p.parse_args()
     out = a.output.resolve()
@@ -83,8 +85,8 @@ def main():
     (out / 'test-images.lock.json').unlink(missing_ok=True)
     a.lock, lock = build.select_lock(a.lock, a.arch)
     arch = lock['architecture']
-    source = proc_transfer.load_lock(ROOT / 'build/proc-transfer.lock.json')
-    image = 'docker.io/talos-sysbox-local/proc-transfer-probe:' + source['revision'][:12] + '-proc-sysfs-fuse-v1'
+    source = sysbox_compat.load_lock(ROOT / 'build/sysbox-compat.lock.json')
+    image = 'docker.io/talos-sysbox-local/proc-transfer-probe:' + source['revision'][:12] + '-' + sysbox_compat.BUILD_PROFILE
     if arch != 'amd64':
         image += '-' + arch
     if a.image:
@@ -120,8 +122,8 @@ def main():
     if a.production_metadata:
         expected = json.loads(a.production_metadata.read_text())
         actual = json.loads((out / 'corresponding-source/production-build-metadata.json').read_text())
-        if expected['proc_transfer'].get('build_profile') != proc_transfer.BUILD_PROFILE or actual['proc_transfer'].get('build_profile') != proc_transfer.BUILD_PROFILE:
-            raise RuntimeError('probe and installers require proc/sysfs build profile')
+        if expected['sysbox_compat'].get('build_profile') != sysbox_compat.BUILD_PROFILE or actual['sysbox_compat'].get('build_profile') != sysbox_compat.BUILD_PROFILE:
+            raise RuntimeError('probe and installers require the Sysbox Compat build profile')
         for key in ('binary_sha256', 'supervisor_sha256', 'source_inputs_sha256'):
             if expected[key] != actual[key]:
                 raise RuntimeError('probe and installers were built from different inputs/outputs')
@@ -141,7 +143,7 @@ def main():
         with tarfile.open(out / 'probe-oci.tar', 'w') as exported:
             for path in sorted(layout.iterdir()):
                 exported.add(path, arcname=path.name, filter=build.archive_member)
-    record = {'schema_version': 1, 'build_profile': proc_transfer.BUILD_PROFILE, 'test_images': {'proc_transfer_probe': {
+    record = {'schema_version': 1, 'build_profile': sysbox_compat.BUILD_PROFILE, 'test_images': {'proc_transfer_probe': {
         'local_tag': image, 'oci_digest': oci_digest, 'config_digest': build.archive_config_digest(archive),
         'archive': 'probe-oci.tar', 'archive_sha256': build.file_sha256(out / 'probe-oci.tar'),
         'docker_archive': archive.name, 'docker_archive_sha256': build.file_sha256(archive), 'anonymous_pull_verified': False,
@@ -153,7 +155,7 @@ def main():
         'bootstrap_ctr_sha256': build.file_sha256(out / 'tools/ctr'),
         'image_versions_sha256': build.file_sha256(out / 'tools/image-versions.json'),
         'image_versions': json.loads((out / 'tools/image-versions.json').read_text()),
-        'source_lock_sha256': proc_transfer.sha256(ROOT / 'build/proc-transfer.lock.json'),
+        'source_lock_sha256': sysbox_compat.sha256(ROOT / 'build/sysbox-compat.lock.json'),
         'inputs': {'go': lock['go'], 'ubuntu': lock['ubuntu'], 'apt_snapshot': lock['apt_snapshot'], 'bubblewrap': lock['validation_sources']['bubblewrap']}}
     (out / 'test-images.lock.json').write_text(json.dumps(record, indent=2, sort_keys=True) + '\n')
 

@@ -8,7 +8,7 @@ import urllib.request
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'build'))
-import proc_transfer as integration
+import sysbox_compat as integration
 
 
 def main():
@@ -17,9 +17,9 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--versions', type=Path, default=ROOT / 'versions.lock.json')
     args = parser.parse_args()
-    if args.output.resolve() == (ROOT / 'build/proc-transfer.lock.json').resolve() or args.output.exists():
+    if args.output.resolve() == (ROOT / 'build/sysbox-compat.lock.json').resolve() or args.output.exists():
         parser.error('use a new candidate file, then review the diff before replacing the approved lock')
-    baseline = integration.load_lock(ROOT / 'build/proc-transfer.lock.json')
+    baseline = integration.load_lock(ROOT / 'build/sysbox-compat.lock.json')
     url = integration.archive_url(args.revision)
     with tempfile.TemporaryDirectory() as work:
         archive = Path(work) / 'source.tar.gz'
