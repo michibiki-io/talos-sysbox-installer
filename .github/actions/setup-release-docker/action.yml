@@ -1,0 +1,17 @@
+name: Set up isolated release Docker
+description: Use a job-local classic Docker image store for verified archive publication
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-docker-action@v5
+      with:
+        context: talos-publish-${{ github.run_id }}-${{ github.run_attempt }}
+        set-host: true
+        daemon-config: '{"features":{"containerd-snapshotter":false}}'
+    - name: Verify and select the isolated Docker context
+      shell: bash
+      env:
+        DOCKER_CONTEXT: talos-publish-${{ github.run_id }}-${{ github.run_attempt }}
+      run: |
+        python3 -c 'from scripts.publish import require_classic_store; require_classic_store()'
+        printf 'DOCKER_CONTEXT=%s\n' "$DOCKER_CONTEXT" >> "$GITHUB_ENV"

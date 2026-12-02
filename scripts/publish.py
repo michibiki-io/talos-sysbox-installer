@@ -15,6 +15,13 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from disk_artifacts import disk_record
 
 
+def require_classic_store():
+    store = dict(json.loads(subprocess.check_output(
+        ['docker', 'info', '--format', '{{json .DriverStatus}}'], text=True)))
+    if 'driver-type' in store:
+        raise RuntimeError('Publication requires the classic Docker image store; containerd image store is not supported')
+
+
 def anonymous_digest(image, expected_config=None):
     host, path=image.split('/',1)
     repo,tag=path.rsplit(':',1)
@@ -112,9 +119,7 @@ def publish_images(inputs, verify_existing=False, preflight_only=False):
         images.append(image)
     if len(set(images)) != len(images):raise RuntimeError('duplicate release images')
     if not verify_existing:
-        store=dict(json.loads(subprocess.check_output(['docker','info','--format','{{json .DriverStatus}}'],text=True)))
-        if 'driver-type' in store:
-            raise RuntimeError('Publication requires the classic Docker image store; containerd image store is not supported')
+        require_classic_store()
     # Preflight all tags before any push, so one collision prevents partial
     # publication of a different rebuild under the same fixed version.
     states=[]

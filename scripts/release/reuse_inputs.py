@@ -23,12 +23,15 @@ def restore_images(inputs,directory):
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--tag',required=True)
     parser.add_argument('--inspect-only', action='store_true')
+    parser.add_argument('--expect-completed', choices=('true', 'false'))
     a=parser.parse_args()
     # A tag can exist before assets or publication. Unknown gh errors fail closed.
     release=find_release(os.environ['GITHUB_REPOSITORY'],a.tag)
     names={asset['name'] for asset in release['assets']} if release else set()
     published=bool(release and 'release-images.json' in names)
     staged=bool(release and 'images.json' in names)
+    if a.expect_completed is not None and published != (a.expect_completed == 'true'):
+        raise RuntimeError('Release completion state changed; rerun before loading archives')
     if release and not staged and not release['draft']:
         raise RuntimeError('Public release is missing original inputs; refusing replacement')
     if staged and not a.inspect_only:

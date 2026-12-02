@@ -13,6 +13,34 @@ concurrency:
   group: test-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  release-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-release-docker
+      - name: Check original archive load and configuration without publishing
+        run: |
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$work/root"
+          printf 'local release smoke\n' > "$work/root/fixture"
+          image=talos-release-smoke:local
+          tar -C "$work/root" -cf - fixture | docker import - "$image"
+          docker save -o "$work/original.tar" "$image"
+          docker image rm "$image"
+          docker load -i "$work/original.tar"
+          python3 - "$work/original.tar" "$image" <<'PY'
+          import subprocess, sys
+          from scripts.build import archive_config_digest
+          from scripts.publish import require_classic_store
+          require_classic_store()
+          loaded = subprocess.check_output(
+              ['docker', 'image', 'inspect', '--format', '{{.Id}}', sys.argv[2]],
+              text=True).strip()
+          if loaded != archive_config_digest(sys.argv[1]):
+              raise RuntimeError('Loaded image configuration differs from the original archive')
+          PY
   build:
     strategy:
       fail-fast: false
