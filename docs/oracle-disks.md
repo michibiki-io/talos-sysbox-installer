@@ -17,7 +17,7 @@
 
 ### Artifacts and validation limits
 
-New releases add **Standard / oracle / arm64** installed disks alongside the existing container images. The official Talos 1.14.5 oracle profile supplies metadata v2 behavior. The disk uses ARM64 UEFI/systemd-boot/UKI and exactly one `console=ttyAMA0,9600`; this replaces Oracle's default `tty1` and `ttyS0` through imager console-overwrite semantics. Every generated UKI is inspected. The generator does not extract/reassemble an installer UKI or rebuild Sysbox.
+New releases add **Standard / oracle / arm64** installed disks alongside the existing container images. The official Talos 1.14.8 oracle profile supplies metadata v2 behavior. The disk uses ARM64 UEFI/systemd-boot/UKI and exactly one `console=ttyAMA0,9600`; this replaces Oracle's default `tty1` and `ttyS0` through imager console-overwrite semantics. Every generated UKI is inspected. The generator does not extract/reassemble an installer UKI or rebuild Sysbox.
 
 | Asset | Meaning |
 | --- | --- |
@@ -30,7 +30,7 @@ Both disk formats have exactly **53,687,091,200 bytes (50 GiB)** virtual capacit
 
 Static inspection checks the actual ARM64 EFI bootloader and UKI, `.linux` as either ARM64 Image or ARM64 EFI zboot PE, and `.initrd` compression by magic (including concatenated zstd frames). All three embedded extension rootfs inventories and manifest metadata must match the exact Standard inputs. Sysbox executable hashes additionally match Standard's build metadata and their ELF machine is ARM64.
 
-The recorded comparison explicitly permits only the observed Talos unpack normalization of the two existing Sysbox private `tmp` directory modes from 1777 to 0777; these differences appear in `mode_differences`. File contents, ordinary permission bits and all other modes must match. This is a static packaging observation, not a runtime validation or an Oracle-specific Sysbox modification. The inspector comment names Talos 1.12.6 as the original observation; the same narrow rule is checked against each new output, including 1.14.5.
+The recorded comparison explicitly permits only the observed Talos unpack normalization of the two existing Sysbox private `tmp` directory modes from 1777 to 0777; these differences appear in `mode_differences`. File contents, ordinary permission bits and all other modes must match. This is a static packaging observation, not a runtime validation or an Oracle-specific Sysbox modification. The inspector comment names Talos 1.12.6 as the original observation; the inspector checks the same rule against each new output.
 
 The unchanged Standard installer is also exported by immutable configuration/digest solely for inspection. Its ARM64 loader and kernel must match, and all embedded extension contents and modes must match Oracle exactly, including the observed tmp modes. These inspected UKI sections are never used to build the Oracle disk.
 
@@ -51,7 +51,7 @@ python3 scripts/oracle_disk.py --build-output .build/arm64
 
 The second command writes `.build/arm64/oracle/` and adds `disk_artifacts` to that build's `images.json` only after successful validation. It refuses existing disk output or an existing disk record. It uses exactly the same ordered Sysbox/iscsi-tools/util-linux-tools input set as Standard. VMware inputs are not used.
 
-To reuse published inputs, select a new release built with this Talos 1.14.5 recipe. Do not pass historical v0.5.0/Talos 1.12.6 inputs to the current generator; reproduce those using their matching repository revision and recipe. The historical local evidence above remains a Talos 1.12.6 record.
+To reuse published inputs, select a new release built with this Talos 1.14.8 recipe. Do not pass historical v0.5.0/Talos 1.12.6 inputs to the current generator; reproduce those using their matching repository revision and recipe. The historical local evidence above remains a Talos 1.12.6 record.
 
 ```sh
 mkdir -p .build/oracle-release-inputs
@@ -68,7 +68,7 @@ Choose a fresh output path. `--builder NAME` selects an existing Buildx builder;
 
 ### Isolation and failure recovery
 
-Talos 1.14.5 imager writes its raw disk directly without loop devices or mounted filesystems. The generator runs as the caller's UID/GID with all capabilities dropped, no-new-privileges, and default Docker seccomp/AppArmor. It receives only the task's input/output directories, no host block devices or host `/dev`. The pinned official imager and its boot assets are unchanged; the historical loop/formatter gate is no longer used.
+Talos 1.14.8 imager writes its raw disk directly without loop devices or mounted filesystems. The generator runs as the caller's UID/GID with all capabilities dropped, no-new-privileges, and default Docker seccomp/AppArmor. It receives only the task's input/output directories, no host block devices or host `/dev`. The generator uses the official imager and boot assets pinned by the build lock.
 
 Generation is limited to two CPUs (also a two-CPU affinity), 4 GiB RAM with no additional swap, 256 PIDs and a 2 GiB `/tmp` tmpfs. At least 12 GiB free space is required before generation/conversion; the small raw scratch and the existing per-asset 2 GiB limit bound normal output use. Concurrent capacity loss fails the run without publication. Conversion has no block devices, SYS_ADMIN or network; DAC_OVERRIDE only permits access to the task-owned directory.
 
@@ -101,7 +101,7 @@ The checksum list includes the **decompressed** `.qcow2`, which is not a separat
 ### 成果物と検証範囲
 
 新しいリリースでは、既存コンテナイメージに **Standard / oracle / arm64** のインストール済み起動ディスクを追加します。
-公式 Talos 1.14.5 の oracle profile を使用し、metadata v2、ARM64 UEFI、systemd-boot、UKI を扱います。
+公式 Talos 1.14.8 の oracle profile を使用し、metadata v2、ARM64 UEFI、systemd-boot、UKI を扱います。
 console は `console=ttyAMA0,9600` の 1 個に固定します。
 imager の上書き仕様により既定の `tty1` と `ttyS0` が置換され、生成した全 UKI の実際の引数を検査します。
 installer の UKI を分解して組み直す処理や、Oracle 専用の Sysbox 再ビルドはありません。
@@ -129,7 +129,7 @@ Sysbox バイナリは Standard のビルド記録の SHA256 と ARM64 ELF も�
 既存 Sysbox の私有 `tmp` ディレクトリ 2 個について、Talos の展開で mode が 1777 から 0777 になる観測差だけを明示的に許容し、`mode_differences` へ記録します。
 ファイル内容、通常の permission bit、それ以外の mode は一致を要求します。
 これは静的なパッケージングの観測であり、runtime の検証や Oracle 専用の Sysbox 変更ではありません。
-inspector のコメントにある Talos 1.12.6 は最初に観測した版を示します。同じ限定規則を、1.14.5 を含む新しい出力ごとに検査します。
+inspector のコメントにある Talos 1.12.6 は最初に観測した版を示します。同じ限定規則を新しい出力ごとに検査します。
 固定 digest または configuration ID の Standard installer も静的検査のため export し、ARM64 loader と kernel、および埋め込み済み全拡張の内容と mode が Oracle と一致することを要求します。
 検査で読み取った UKI section は、Oracle ディスク生成の入力には使用しません。
 
@@ -159,7 +159,7 @@ Linux、Docker/Buildx、既存の Python 標準ライブラリによる起動処
 既存の出力やディスク記録がある場合は上書きせず停止します。
 Standard と同じ順序の Sysbox、iscsi-tools、util-linux-tools を使用し、VMware の拡張は使用しません。
 
-公開入力を再利用する場合は、この Talos 1.14.5 用の生成処理と一致する新リリースを指定し、英語節のコマンドを使用します。
+公開入力を再利用する場合は、この Talos 1.14.8 用の生成処理と一致する新リリースを指定し、英語節のコマンドを使用します。
 v0.5.0／Talos 1.12.6 の再現には、その版に対応する repository revision と生成処理を使います。
 上記の過去のローカル証跡は Talos 1.12.6 の記録です。
 出力先には未作成のパスを指定します。
@@ -172,7 +172,7 @@ GPT/FAT の識別子などが生成ごとに変わり得るため、別々の生
 
 ### 隔離と失敗時の復旧
 
-Talos 1.14.5 の公式 imager は raw ディスクへ直接書き込み、loop device や filesystem mount を必要としません。
+Talos 1.14.8 の公式 imager は raw ディスクへ直接書き込み、loop device や filesystem mount を必要としません。
 生成コンテナは呼び出し元の UID/GID で実行し、全 capability を drop します。
 no-new-privileges と既定の Docker seccomp／AppArmor を維持します。
 今回の入力と出力だけを mount し、ホスト `/dev` や block device、既存ホストディスクを渡しません。

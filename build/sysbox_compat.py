@@ -39,6 +39,7 @@ VALIDATION_ONLY = ('helper-checkpoint', 'checkpoint-requester', 'sysfs-checkpoin
                    'test_sysfs_oracle.py')
 COMPONENTS = {'root': 'sysbox', 'fs': 'sysbox-fs', 'runc': 'sysbox-runc',
               'ipc': 'sysbox-ipc', 'libs': 'sysbox-libs', 'fuse': 'sysbox-fs/bazil'}
+GENERATOR_NAMES = {'protoc-gen-go', 'protoc-gen-go-grpc'}
 PATCHES = ('proc-transfer.patch', 'sysfs-transfer.patch',
            'fuse-overlay-mount.patch', 'cilium-bpf-lab.patch')
 PRODUCTION_INPUTS = {'helper/proc-mount-helper.c', 'helper/sysfs-mount-helper.c',
@@ -220,11 +221,13 @@ def inventory(root):
 
 def verify_manifest(root, versions):
     manifest = json.loads((root / 'build/sources.lock.json').read_text())
-    if set(manifest) != {'schema_version', 'upstream_tag', 'components', 'builder', 'generator', 'source_sha256'}:
+    if set(manifest) != {'schema_version', 'upstream_tag', 'components', 'builder', 'generators', 'source_sha256'}:
         raise ValueError('unsupported upstream manifest fields')
-    if manifest['generator'] != 'github.com/golang/protobuf/protoc-gen-go@v1.3.5' or manifest['builder'] != 'golang:1.27.2-trixie@sha256:47667934874913a449b96faa7ef4777fa285d9ec29126ee80ed61c45b7cccf0e':
+    generators = versions['protobuf_generators']
+    if (set(generators) != GENERATOR_NAMES or manifest['generators'] != generators
+            or manifest['builder'] != 'golang:1.27.2-trixie@sha256:47667934874913a449b96faa7ef4777fa285d9ec29126ee80ed61c45b7cccf0e'):
         raise ValueError('unsupported upstream build contract; review adapter before updating')
-    if type(manifest['schema_version']) is not int or manifest['schema_version'] != 1 or manifest['upstream_tag'] != 'v' + versions['sysbox'] or set(manifest['components']) != set(COMPONENTS):
+    if type(manifest['schema_version']) is not int or manifest['schema_version'] != 2 or manifest['upstream_tag'] != 'v' + versions['sysbox'] or set(manifest['components']) != set(COMPONENTS):
         raise ValueError('unsupported upstream source manifest')
     for name, component in COMPONENTS.items():
         spec = manifest['components'][name]

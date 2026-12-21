@@ -1,29 +1,29 @@
 {
-  "talos": "1.14.5",
-  "sysbox": "0.7.1",
+  "talos": "1.14.8",
+  "sysbox": "0.7.2",
   "architecture": "amd64",
   "ubuntu": "docker.io/library/ubuntu:24.04@sha256:f610ab94648195aa356059f5b41d6085c9d4d903c072430cdd1af7bdb646106b",
   "go": "docker.io/library/golang:1.26.10@sha256:cfa27959837144bf4649802ba38e59daffd0dd2a7994aa83daaf113285b0f551",
   "apt_snapshot": "20261001T000000Z",
   "sysbox_package": {
-    "url": "https://github.com/nestybox/sysbox/releases/download/v0.7.1/sysbox-ce_0.7.1.linux_amd64.deb",
-    "sha256": "9d6d5484f980d0a17f86c492c1262015c2afb66280bdb97215b79fde6a0261c5"
+    "url": "https://github.com/nestybox/sysbox/releases/download/v0.7.2/sysbox-ce_0.7.2.linux_amd64.deb",
+    "sha256": "50cde0e1124c2f028792ca66ab6b3949730ec38768dca1ef93d669802275ddd9"
   },
   "sources": {
     "sysbox": {
-      "url": "https://github.com/nestybox/sysbox/archive/refs/tags/v0.7.1.tar.gz",
-      "sha256": "1d866dcf6bb5fecd16e29cb31384943d0849518edb46a077d913cdfa90fb5a82",
-      "commit": "82881aaaf2ce22ad0ff81487f458162908cb933f"
+      "url": "https://github.com/nestybox/sysbox/archive/refs/tags/v0.7.2.tar.gz",
+      "sha256": "a12ba689f980bc39e7ac350d6ec2f1eb4cc1b9e45d86db99d6ee7f13f628f20a",
+      "commit": "f1c8b73c05ef0a83e062370e0d6331560f7c529c"
     },
     "containerd": {
-      "version": "v2.3.7",
-      "url": "https://github.com/containerd/containerd/archive/refs/tags/v2.3.7.tar.gz",
-      "sha256": "5d973b7d239de0e4cb72f6d4bad348a1540a80f394beb03f84a868714b06706c"
+      "version": "v2.3.8",
+      "url": "https://github.com/containerd/containerd/archive/refs/tags/v2.3.8.tar.gz",
+      "sha256": "e57da2563c8cc40134cf0123c1acfa50eac33f564159baef1e0e3603f9280191"
     }
   },
-  "catalogue": "ghcr.io/siderolabs/extensions:v1.14.5@sha256:929b67d307c3f2cd6fe69f0b8b926006c60f5424a0c31c4f88ab324651378601",
-  "imager": "ghcr.io/siderolabs/imager:v1.14.5@sha256:d5dbe9ff7fef346a54ae8dab3f5f449fd886f3ce0c9e7e58f3fa21e14fa41edc",
-  "base_installer": "ghcr.io/siderolabs/installer-base:v1.14.5@sha256:e67128398bd33a640974f8cf6f8b68e4357bbf0cf92a4ee27e606b088b7c2b54",
+  "catalogue": "ghcr.io/siderolabs/extensions:v1.14.8@sha256:391d08c36b4984d145a738d00dac265bd9756eefbe2e64ffcbe882756dd866a4",
+  "imager": "ghcr.io/siderolabs/imager:v1.14.8@sha256:2b65ad79f89dbbfc93a697e6343ce8698f49b909ab59a0fecfdfe232eb179ada",
+  "base_installer": "ghcr.io/siderolabs/installer-base:v1.14.8@sha256:b153abe240d7fe58b274b45837a1ab0b688db3cbb98b6cace4820b8e84ccfbe0",
   "extensions": {
     "iscsi-tools": "ghcr.io/siderolabs/iscsi-tools:v0.2.0@sha256:584e1d106e424d3e17ddd43bddf892b386748f10d11a9fd024a358f0d42c0a2e",
     "util-linux-tools": "ghcr.io/siderolabs/util-linux-tools:2.42.2@sha256:f93f23e96b28e00228cf9a006a15c1648bd5975be989adb1bee6c05c046001a1",
@@ -37,7 +37,7 @@
     "docker": "docker:27.5.1-dind@sha256:f649ef046008ca7f926a2571c32b0ac22e5c59eb61b959617f9acc2a4c638cf5",
     "busybox": "busybox:1.36@sha256:b7f3d86d6e84fc17718c48bcde1450807faa2d56704205c697b4bd5df7b9e29f",
     "kind_node": "kindest/node:v1.35.0@sha256:986401fce0e567a9860075ba9df8c8459bd99a35f79024d8a682773fb40f0753",
-    "talos_docker": "ghcr.io/siderolabs/talos:v1.14.5@sha256:7e8c37fc783f1957ade6d0409a1158549a879e6511bd42e00c994b2cc47b34f2"
+    "talos_docker": "ghcr.io/siderolabs/talos:v1.14.8@sha256:6ac756fe9051daab21fb10da5130ace55d5e53c5425ef5f13006237d677c3291"
   },
   "test_tools": {
     "kubectl": {
@@ -53,8 +53,8 @@
       "sha256": "a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496"
     },
     "talosctl": {
-      "url": "https://github.com/siderolabs/talos/releases/download/v1.14.5/talosctl-linux-amd64",
-      "sha256": "ff432b68986709e6b69c563a08a2ced4232d5196b0dccd6d2e783e9d714d7d7d"
+      "url": "https://github.com/siderolabs/talos/releases/download/v1.14.8/talosctl-linux-amd64",
+      "sha256": "cb13f4841d9c41763bf5e95a8a069bfac5d5e914bb99d4d0f3d53ce3b63a7ece"
     },
     "outer_kubectl": {
       "url": "https://dl.k8s.io/release/v1.37.1/bin/linux/amd64/kubectl",
@@ -63,40 +63,35 @@
   },
   "sysbox_components": {
     "sysbox-runc": {
-      "url": "https://github.com/nestybox/sysbox-runc/archive/081856cc5d17e7095f066b08d0eca6bb0b515c47.tar.gz",
-      "sha256": "1440ee7276dc20f2397f485a6ae987c0fd62270a209e335bd3c1e68db676b704",
-      "commit": "081856cc5d17e7095f066b08d0eca6bb0b515c47"
+      "url": "https://github.com/nestybox/sysbox-runc/archive/583e8008fcf5018a40201c28505a500292fe2c83.tar.gz",
+      "sha256": "fb31fbac9d9250d78e4903aa8107e2afa9d7e184dfdf31dfbc79c5619b7963e5",
+      "commit": "583e8008fcf5018a40201c28505a500292fe2c83"
     },
     "sysbox-mgr": {
-      "url": "https://github.com/nestybox/sysbox-mgr/archive/2d45af01bcfd8641e6641f76104c6003bf501cd7.tar.gz",
-      "sha256": "8c39b638d0051b61eea0a17972787259ce0597b1ce4cfc1fca75d3ee4826ecf9",
-      "commit": "2d45af01bcfd8641e6641f76104c6003bf501cd7"
+      "url": "https://github.com/nestybox/sysbox-mgr/archive/a14866548fcbb62aba5052e73c81e7c1b9bfc8b2.tar.gz",
+      "sha256": "694f25b25f494e67116976917d100ce4490297c82f4b387b3956d0a5704cb300",
+      "commit": "a14866548fcbb62aba5052e73c81e7c1b9bfc8b2"
     },
     "sysbox-fs": {
-      "url": "https://github.com/nestybox/sysbox-fs/archive/c3d2ebc65102e32e74e383675f03b45556326888.tar.gz",
-      "sha256": "7395b8714cc2c035e4bc1f0e4187fc02ffe614881bef9de888de60444441f580",
-      "commit": "c3d2ebc65102e32e74e383675f03b45556326888"
+      "url": "https://github.com/nestybox/sysbox-fs/archive/201ec1380ba5af0c8a677b718c7c3805af2b280c.tar.gz",
+      "sha256": "0de0fda95686c0c118640616ed40da8f244b2f7a267e9c220f7ffdd544680c87",
+      "commit": "201ec1380ba5af0c8a677b718c7c3805af2b280c"
     },
     "sysbox-ipc": {
-      "url": "https://github.com/nestybox/sysbox-ipc/archive/f05151f4b4c1df63d7fd241577ca032905c1bd0e.tar.gz",
-      "sha256": "acb5eaeb9eba9ab603bb4135230fd4956477c1bd30639799ffe9f871daacd177",
-      "commit": "f05151f4b4c1df63d7fd241577ca032905c1bd0e"
+      "url": "https://github.com/nestybox/sysbox-ipc/archive/2e39ef01a0aace7fb3c599c97a5f82d1e7117773.tar.gz",
+      "sha256": "bd6667d610d94b439f6cd9204165fc67153959a00c6df758f42b647c6894b817",
+      "commit": "2e39ef01a0aace7fb3c599c97a5f82d1e7117773"
     },
     "sysbox-libs": {
-      "url": "https://github.com/nestybox/sysbox-libs/archive/cacac19395528afa42b467a980b05d8d1c6d646c.tar.gz",
-      "sha256": "5555e8989539d4bf04ad7ba276001ad85a4aad3a71f06c1fea75b3ff374924e3",
-      "commit": "cacac19395528afa42b467a980b05d8d1c6d646c"
+      "url": "https://github.com/nestybox/sysbox-libs/archive/af547406cfca19a8a41f5830e06791d776f9ab7e.tar.gz",
+      "sha256": "5d673c515656ee02cdf28b1a2f99da182fd260f0988422af3212669719e9853b",
+      "commit": "af547406cfca19a8a41f5830e06791d776f9ab7e"
     },
     "sysbox-fs/bazil": {
       "url": "https://github.com/nestybox/fuse/archive/5ce319439091b08f33b149cb2482039f1b0a24fe.tar.gz",
       "sha256": "91e00b9d6626dd8988683bc67048cfa6d2a62bfdf3295749eac9bd30409863b6",
       "commit": "5ce319439091b08f33b149cb2482039f1b0a24fe"
     }
-  },
-  "protobuf_generator": {
-    "version": "1.3.2",
-    "url": "https://proxy.golang.org/github.com/golang/protobuf/@v/v1.3.2.zip",
-    "sha256": "a004ba3acb85e012cb9e468e1d445a81cfeeb4b4db7e9802f30aa500a8341851"
   },
   "validation_sources": {
     "bubblewrap": {
@@ -105,5 +100,9 @@
       "sha256": "3f66d9e3f85396f6d7d7fbd2859f277e4fd3a9303341bfe2ff325251bda65fd4"
     }
   },
-  "test_kubernetes": "1.37.1"
+  "test_kubernetes": "1.37.1",
+  "protobuf_generators": {
+    "protoc-gen-go": "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.10",
+    "protoc-gen-go-grpc": "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1"
+  }
 }

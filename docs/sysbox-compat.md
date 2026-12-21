@@ -25,7 +25,7 @@
 
 ### Source selection and updates
 
-[build/sysbox-compat.lock.json](../build/sysbox-compat.lock.json) pins the renamed upstream `michibiki-io/sysbox-compat` archive at `905e09e1e417364ae08ae3713ce7dfb9eab681a1`. This is the source revision selected by [sysbox-compat-nix v0.3.0](https://github.com/michibiki-io/sysbox-compat-nix/blob/v0.3.0/flake.lock), not a Nix-built binary or a moving branch. The archive has 71 files and SHA-256 `cc26ae2746096db730eb6eef87eb2df9af13c6577c5a1967638db000a3efee12`.
+[build/sysbox-compat.lock.json](../build/sysbox-compat.lock.json) pins the `michibiki-io/sysbox-compat` main archive at `6b00ea1ff4ecc981374626f59fb40d9a28bfd5db`. This revision incorporates Sysbox v0.7.2. The archive has 71 files and SHA-256 `422c9468c24de4a99cbea36ccd55e29811e9114a6a63169e2a29a7425309967c`.
 
 The builder downloads the immutable public archive, verifies its actual SHA-256 and complete regular-file inventory, then checks the upstream source manifest against the downstream root/fs/runc/ipc/libs/fuse revisions and repositories. Missing files, hash/revision differences, unsupported manifests, helper contracts, archive links/path traversal and patch scope stop the build. Nothing reads an inspection checkout or private evidence at build/runtime. There is no branch-following service.
 
@@ -40,15 +40,15 @@ python3 scripts/build.py --builder ISOLATED_BUILDER --output .build/selected-upd
 python3 scripts/build_validation_image.py --builder ISOLATED_BUILDER --output .build/selected-validation
 ```
 
-The adapter verifies six Sysbox 0.7.1 component pins against the selected target lock, including the local `sysbox-fs/bazil` dependency. The production allowlist contains both mount helpers, their `fuse-mount-lookup.h` header, and the proc transfer, sysfs transfer, FUSE overlay mount and standard Cilium patches. The standard Cilium file retains its upstream name, `cilium-bpf-lab.patch`. The optional warning-Agent patch and build script are retained in the verified upstream source archive but never applied or built. The two additional standard patches must match their exact changed-path allowlists. Neither changes IPC, shared libraries, mgr or Go module manifests.
+The adapter verifies six Sysbox 0.7.2 source pins against the selected target lock, including the local `sysbox-fs/bazil` dependency. The production allowlist contains both mount helpers, their `fuse-mount-lookup.h` header, and the proc transfer, sysfs transfer, FUSE overlay mount and standard Cilium patches. The standard Cilium file retains its upstream name, `cilium-bpf-lab.patch`. The optional warning-Agent patch and build script are retained in the verified upstream source archive but never applied or built. The two additional standard patches must match their exact changed-path allowlists. Neither changes IPC, shared libraries, mgr or Go module manifests.
 
 The updater refuses to overwrite the authoritative lock. It rejects changes to any approved production file even when upstream hashes were regenerated. A change to production inputs or their ABI requires a reviewed adapter and lock update like this one.
 
 ### Build and activation
 
-The digest-pinned Go 1.26.10/Ubuntu builder, signed `20261001T000000Z` APT snapshot, finite retries, read-only Go modules and protobuf generator 1.3.2 remain effective inputs. The upstream's Go 1.27.2/generator 1.3.5 are recorded as upstream metadata, not silently adopted.
+The digest-pinned Go 1.26.10/Ubuntu builder uses the signed `20261001T000000Z` APT snapshot and read-only runtime Go modules. The build uses the upstream `protoc-gen-go` v1.36.10 and `protoc-gen-go-grpc` v1.5.1 pins to generate both IPC source files for each service. The corresponding-source bundle includes the generated files and the checksum-verified generator modules.
 
-Build `sysbox-mgr` first from the unpatched tree, including its local runc dependency. Apply `proc-transfer.patch`, `sysfs-transfer.patch`, `fuse-overlay-mount.patch` and `cilium-bpf-lab.patch` in that order, with a zero-fuzz dry run for each. Build both `sysbox-fs` and `sysbox-runc` from that tree. Both mount helpers are statically linked from the same source archive. The builder checks the four binaries for target architecture, static linking, root ownership and mode 0755. The extension archive verifies the expected install paths and hashes, including the ELF architecture of the CRI runtime at `/usr/local/bin/sysbox-runc`. Both installer variants consume this extension.
+Build `sysbox-mgr` first from the unpatched tree, including its local runc dependency. The manager pin was checked against the Sysbox v0.7.2 tag when the lock was updated. The build checks that the embedded version and commit match the installer lock. Apply `proc-transfer.patch`, `sysfs-transfer.patch`, `fuse-overlay-mount.patch` and `cilium-bpf-lab.patch` in that order, with a zero-fuzz dry run for each. Build both `sysbox-fs` and `sysbox-runc` from that tree. Both mount helpers are statically linked from the same source archive. The builder checks the four binaries for target architecture, static linking, root ownership and mode 0755. The extension archive verifies the expected install paths and hashes, including the ELF architecture of the CRI runtime at `/usr/local/bin/sysbox-runc`. Both installer variants consume this extension.
 
 The helper is installed at host `/usr/local/lib/containers/sysbox-fs/proc-mount-helper`, visible as backend `/proc-mount-helper`. The sysfs helper is installed alongside it at `sysfs-mount-helper`, visible as `/sysfs-mount-helper`. The supervisor sets both `--env=SYSBOX_PROC_TRANSFER_HELPER=/proc-mount-helper` and `--env=SYSBOX_SYSFS_TRANSFER_HELPER=/sysfs-mount-helper` in its actual CRI-containerd fs invocation. Caller environment variables do not configure the daemon. Owned backend supervision and mount propagation remain in place; both backends enter the CRI PID namespace and runtime registration uses the supported Talos 1.14 configuration documents. Install the complete installer in an approved maintenance operation, retaining all other required extensions. No machine-config switch or runtime filter change enables this path.
 
@@ -56,11 +56,11 @@ The helper is installed at host `/usr/local/lib/containers/sysbox-fs/proc-mount-
 
 ### FUSE overlay and Cilium requirements
 
-Nested rootful Docker with `fuse-overlayfs` requires both transfer helpers, an outer workload with `/dev/fuse` available, the kernel's default FUSE access setting, and the kernel APIs referenced by upstream. The installer supplies both helper settings for its fs backend. Upstream sysfs transfer is opt-in via `SYSBOX_SYSFS_TRANSFER_HELPER`, which the Talos supervisor already sets. [Upstream filesystem compatibility](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/compatibility.md)
+Nested rootful Docker with `fuse-overlayfs` requires both transfer helpers, an outer workload with `/dev/fuse` available, the kernel's default FUSE access setting, and the kernel APIs referenced by upstream. The installer supplies both helper settings for its fs backend. Upstream sysfs transfer is opt-in via `SYSBOX_SYSFS_TRANSFER_HELPER`, which the Talos supervisor already sets. [Upstream filesystem compatibility](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/compatibility.md)
 
 Cilium perf/JIT compatibility is compiled into the matched pair and needs no experiment flag. Stock installer configuration alone does not make it available. The workload must already have delegated bpffs and a BPF token. The host must provide cgroup v2, seccomp notification support with continuation and FD injection, and cgroup-scoped perf events. A trusted host process registers each job's cgroup in the protected `/run/sysbox/perf-output-lab` file and removes the registration after the job. Existing OCI seccomp denials take precedence. Default runc notifications do not authorize the host operation or broaden supported request shapes.
 
-The fs backend bind-mounts `/run`, so it can see the host registration path when the operator provisions it. Its `/proc` is in the CRI PID context and its own `/sys/fs/cgroup` view must resolve the registered cgroup. The supervisor also binds host `/var` and `/dev` into the backend. Those binds do not provision bpffs delegation or a BPF token for the workload. The backend can use the host FUSE device if present, but the outer workload needs its own access to `/dev/fuse`. The backend does not bind host `/sys`. If the cgroup or other required resources are not visible to the component that uses them, this build cannot provide Cilium compatibility under that configuration. These are static configuration observations, not verification on Talos. [Upstream Cilium scope and prerequisites](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md)
+The fs backend bind-mounts `/run`, so it can see the host registration path when the operator provisions it. Its `/proc` is in the CRI PID context and its own `/sys/fs/cgroup` view must resolve the registered cgroup. The supervisor also binds host `/var` and `/dev` into the backend. Those binds do not provision bpffs delegation or a BPF token for the workload. The backend can use the host FUSE device if present, but the outer workload needs its own access to `/dev/fuse`. The backend does not bind host `/sys`. If the cgroup or other required resources are not visible to the component that uses them, this build cannot provide Cilium compatibility under that configuration. These are static configuration observations, not verification on Talos. [Upstream Cilium scope and prerequisites](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/cilium-lab.md)
 
 ### Validation artifacts
 
@@ -147,7 +147,7 @@ Actual-path execution uses ctr task exec with UID/GID 1001 and retains the runti
 
 ### Evidence boundaries
 
-The targets are amd64 and ARM64 Talos 1.14.5/kernel 6.18.58-talos (ARM64 runtime verification is UNRUN) with Sysbox 0.7.1, standard and VMware installers. Historical v0.3.1 proc/protection/sys-bind and supporting-runtime results are baseline evidence only. Its UID1001 bwrap fresh-sysfs shared/new Network × RW/RO diagnostic failed EPERM. The separate lower-level unshare diagnostic returned EINVAL even for its bind control; it is a different entry path. Neither old artifact nor upstream arm64/PoC results prove this changed build works on actual Talos.
+The targets are amd64 and ARM64 Talos 1.14.8/kernel 6.18.67-talos (ARM64 runtime verification is UNRUN) with Sysbox 0.7.2, standard and VMware installers. Historical v0.3.1 proc/protection/sys-bind and supporting-runtime results are baseline evidence only. Its UID1001 bwrap fresh-sysfs shared/new Network × RW/RO diagnostic failed EPERM. The separate lower-level unshare diagnostic returned EINVAL even for its bind control; it is a different entry path. Neither old artifact nor upstream arm64/PoC results prove this changed build works on actual Talos.
 
 The inherited v0.4.0 official oracle stopped on regular `bonding_masters` after a successful fresh nested mount. Later diagnostic corrections passed ten sysfs subcases, 79 distinct proc/sysfs checks across a full run and four lifecycle replays, and seven supporting runtime checks on amd64 Talos 1.12.6/VMware. Those modified diagnostic fixtures are not packaged here and do not verify changed official artifacts. Those results do not cover the newly built installer/probe pair.
 
@@ -191,7 +191,7 @@ Every item below is currently UNRUN for changed official artifacts. Execute only
 
 ### ソースの選択と更新
 
-[build/sysbox-compat.lock.json](../build/sysbox-compat.lock.json) は、改名後の `michibiki-io/sysbox-compat` をコミット `905e09e1e417364ae08ae3713ce7dfb9eab681a1` に固定します。[sysbox-compat-nix v0.3.0](https://github.com/michibiki-io/sysbox-compat-nix/blob/v0.3.0/flake.lock) が採用したソースで、Nix で生成されたバイナリは使いません。アーカイブは71ファイルで、SHA-256 は `cc26ae2746096db730eb6eef87eb2df9af13c6577c5a1967638db000a3efee12` です。
+[build/sysbox-compat.lock.json](../build/sysbox-compat.lock.json) は、`michibiki-io/sysbox-compat` の main をコミット `6b00ea1ff4ecc981374626f59fb40d9a28bfd5db` に固定します。このコミットには Sysbox v0.7.2 が含まれます。アーカイブは71ファイルで、SHA-256 は `422c9468c24de4a99cbea36ccd55e29811e9114a6a63169e2a29a7425309967c` です。
 
 builder は公開 immutable archive を取得し、実際の SHA-256、全通常ファイルの hash、upstream manifest、root/fs/runc/ipc/libs/fuse の revision と repository を照合します。
 不足、不一致、未対応の manifest/helper 契約、archive の link や path traversal、patch 範囲の違いで停止します。
@@ -206,10 +206,9 @@ component 集合の不足、追加、未知の項目、repository/revision/hash 
 
 ### ビルドと有効化
 
-既存の digest 固定 Go 1.26.10/Ubuntu builder、署名付き APT snapshot `20261001T000000Z`、有限 retry、read-only Go module、protobuf generator 1.3.2 を使います。
-upstream の Go 1.27.2/generator 1.3.5 は metadata として記録し、無断で採用しません。
+digest を固定した Go 1.26.10/Ubuntu builder は、署名付き APT snapshot `20261001T000000Z` と読み取り専用のランタイム用 Go module を使います。上流と同じ `protoc-gen-go` v1.36.10 と `protoc-gen-go-grpc` v1.5.1 で、各サービスの IPC ソースを生成します。生成したファイルと checksum を検証した生成ツールの Go module を対応ソースに含めます。
 
-`sysbox-mgr` はローカルの runc 依存も含めて未パッチの状態で先にビルドします。その後、proc transfer、sysfs transfer、FUSE overlay mount、標準 Cilium の順に各パッチを dry-run し、fuzz なしで適用します。パッチ済みの同じツリーから `sysbox-fs` と `sysbox-runc` をビルドし、同じアーカイブから2個のマウントヘルパーを静的リンクします。ビルド時に4実行ファイルのアーキテクチャ、静的リンク、root 所有、モード0755を確認します。両 installer が使う共通 extension では配置先とハッシュを照合し、CRI 用の `/usr/local/bin/sysbox-runc` は ELF アーキテクチャも確認します。
+`sysbox-mgr` はローカルの runc 依存も含めて未パッチの状態で先にビルドします。ロックの更新時に manager のコミットを Sysbox v0.7.2 タグと照合しました。ビルド時は、成果物に埋め込まれたバージョンとコミットを installer のロックと照合します。その後、proc transfer、sysfs transfer、FUSE overlay mount、標準 Cilium の順に各パッチを dry-run し、fuzz なしで適用します。パッチ済みの同じツリーから `sysbox-fs` と `sysbox-runc` をビルドし、同じアーカイブから2個のマウントヘルパーを静的リンクします。ビルド時に4実行ファイルのアーキテクチャ、静的リンク、root 所有、モード0755を確認します。両 installer が使う共通 extension では配置先とハッシュを照合し、CRI 用の `/usr/local/bin/sysbox-runc` は ELF アーキテクチャも確認します。
 
 helper の host path は `/usr/local/lib/containers/sysbox-fs/proc-mount-helper`、backend 内の path は `/proc-mount-helper` です。
 sysfs helper も同じ場所の `sysfs-mount-helper` として配置し、backend 内では `/sysfs-mount-helper` になります。
@@ -226,11 +225,11 @@ MIT helper、Apache-2.0 patch、bazil BSD 全条項（`LICENSES/bazil-fuse.txt`�
 
 ### FUSE overlay と Cilium の要件
 
-入れ子の rootful Docker で `fuse-overlayfs` を使うには、両方の transfer helper、外側ワークロードから利用できる `/dev/fuse`、カーネルの既定の FUSE アクセス設定と上流が定めるカーネル API が必要です。上流では `SYSBOX_SYSFS_TRANSFER_HELPER` を設定すると sysfs transfer が有効になります。Talos の supervisor はすでにこの設定を行っています。[上流のファイルシステム互換条件](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/compatibility.md)
+入れ子の rootful Docker で `fuse-overlayfs` を使うには、両方の transfer helper、外側ワークロードから利用できる `/dev/fuse`、カーネルの既定の FUSE アクセス設定と上流が定めるカーネル API が必要です。上流では `SYSBOX_SYSFS_TRANSFER_HELPER` を設定すると sysfs transfer が有効になります。Talos の supervisor はすでにこの設定を行っています。[上流のファイルシステム互換条件](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/compatibility.md)
 
 Cilium の perf/JIT 互換は2本のバイナリに組み込まれ、試験フラグは不要です。標準 installer を導入しただけでは利用できません。ワークロードには委譲済み bpffs と BPF トークンが必要です。ホストには cgroup v2、要求の続行と FD 注入が可能な seccomp 通知、cgroup 単位の perf イベントが必要です。信頼できるホストプロセスが、保護された `/run/sysbox/perf-output-lab` にジョブごとの cgroup を登録し、終了後に登録を削除します。runc が既定で通知を送ってもホスト側の認可にはならず、既存の OCI seccomp による拒否が優先されます。
 
-fs backend は `/run` を bind mount するため、ホストが用意した登録ファイルを参照できる構成です。`/proc` は CRI の PID コンテキストを使います。登録した cgroup は backend 自身の `/sys/fs/cgroup` から参照できる必要があります。supervisor はホストの `/var` と `/dev` も backend に bind mount しますが、これらはワークロードへの bpffs 委譲や BPF トークンの発行を行うものではありません。backend がホストの FUSE デバイスを参照できても、外側ワークロードには別途 `/dev/fuse` へのアクセスが必要です。ホストの `/sys` は backend に bind mount しません。必要な資源を利用側から参照できない構成では、このビルドに機能が含まれていても利用できません。ここで確認したのは構成上の条件であり、Talos での実動作は未検証です。[上流の Cilium 互換範囲と前提](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md)
+fs backend は `/run` を bind mount するため、ホストが用意した登録ファイルを参照できる構成です。`/proc` は CRI の PID コンテキストを使います。登録した cgroup は backend 自身の `/sys/fs/cgroup` から参照できる必要があります。supervisor はホストの `/var` と `/dev` も backend に bind mount しますが、これらはワークロードへの bpffs 委譲や BPF トークンの発行を行うものではありません。backend がホストの FUSE デバイスを参照できても、外側ワークロードには別途 `/dev/fuse` へのアクセスが必要です。ホストの `/sys` は backend に bind mount しません。必要な資源を利用側から参照できない構成では、このビルドに機能が含まれていても利用できません。ここで確認したのは構成上の条件であり、Talos での実動作は未検証です。[上流の Cilium 互換範囲と前提](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/cilium-lab.md)
 
 ### 検証用成果物
 
@@ -355,7 +354,7 @@ capability/API の不足、版や hash の不一致、observer failure、timeout
 
 ### 検証結果の範囲
 
-対象は amd64／ARM64 Talos 1.14.5/kernel 6.18.58-talos（ARM64 の動作検証は UNRUN）、Sysbox 0.7.1 の standard／VMware installer です。
+対象は amd64／ARM64 Talos 1.14.8/kernel 6.18.67-talos（ARM64 の動作検証は UNRUN）、Sysbox 0.7.2 の standard／VMware installer です。
 過去の v0.3.1 proc／保護／既存 sys bind と補助 runtime の成功は baseline です。
 UID1001 bwrap の新規 sysfs は、共有／新規 Network × RW／RO の4条件で EPERM でした。
 別の直接 unshare 診断は bind 対照も EINVAL となった別経路です。

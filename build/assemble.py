@@ -8,7 +8,6 @@ import re
 import shutil
 import subprocess
 import tarfile
-import zipfile
 from pathlib import Path
 from official_sources import collect, verify_catalogue, is_notice, stable_json, download as download_locked
 import sysbox_compat
@@ -87,27 +86,25 @@ def rebuild_sysbox():
     target=Path('/work/rebuilt');target.mkdir()
     links=source_root/'link-maps';links.mkdir()
     env=dict(os.environ,CGO_ENABLED='1',GOTOOLCHAIN='local',GOFLAGS='-mod=readonly -p=2',GOMAXPROCS='2',GOPROXY='https://proxy.golang.org',GOSUMDB='sum.golang.org',GOPRIVATE='',GONOSUMDB='',GONOPROXY='',PYTHONDONTWRITEBYTECODE='1')
-    generator=SOURCES/'protobuf-generator.zip'
-    download(LOCK['protobuf_generator'],generator)
-    generator_root=Path('/work/protobuf-generator');generator_root.mkdir()
-    with zipfile.ZipFile(generator) as z:
-        z.extractall(generator_root)
-    module=generator_root/f'github.com/golang/protobuf@v{LOCK["protobuf_generator"]["version"]}'
-    tool=Path('/work/protoc-gen-go')
-    subprocess.run(['go','build','-trimpath','-o',str(tool),'./protoc-gen-go'],cwd=module,env=dict(env,CGO_ENABLED='0'),check=True)
-    destination=LIC/'protobuf-generator';destination.mkdir()
-    for license_file in module.glob('LICENSE*'):
-        shutil.copy2(license_file,destination/license_file.name)
-    env['PATH']='/work:'+env['PATH']
-    for part in ('sysboxFs','sysboxMgr'):
-        proto_dir=source_root/'sysbox-ipc'/(part+'Grpc')/(part+'Protobuf')
-        subprocess.run(['protoc','-I.','-I/usr/include',part+'Protobuf.proto','--go_out=plugins=grpc,paths=source_relative:.'],cwd=proto_dir,env=env,check=True)
-        generated=SOURCES/'generated/sysbox-ipc'/(part+'Grpc')/(part+'Protobuf')
-        generated.mkdir(parents=True,exist_ok=True)
-        shutil.copy2(proto_dir/(part+'Protobuf.pb.go'),generated)
     integration_lock = sysbox_compat.load_lock(Path('/work/project/build/sysbox-compat.lock.json'))
     integration_root = SOURCES / 'sysbox-compat'
     manifest = sysbox_compat.fetch(integration_lock, SOURCES / 'sysbox-compat.tar.gz', integration_root, LOCK)
+    # Version-qualified installs verify the generator modules with the Go checksum
+    # database. The module sources and notices are retained with the runtime inputs below.
+    generator_bin = '/work/protobuf-bin'
+    generator_env = dict(env, CGO_ENABLED='0', GOBIN=generator_bin)
+    for package in LOCK['protobuf_generators'].values():
+        subprocess.run(['go', 'install', '-trimpath', package], env=generator_env, check=True)
+    proto_env = dict(env, PATH=generator_bin + ':' + env['PATH'])
+    for part in ('sysboxFs','sysboxMgr'):
+        proto_dir=source_root/'sysbox-ipc'/(part+'Grpc')/(part+'Protobuf')
+        subprocess.run(['protoc', '-I.', '-I/usr/include', part + 'Protobuf.proto',
+                        '--go_out=paths=source_relative:.', '--go-grpc_out=paths=source_relative:.'],
+                       cwd=proto_dir, env=proto_env, check=True)
+        generated=SOURCES/'generated/sysbox-ipc'/(part+'Grpc')/(part+'Protobuf')
+        generated.mkdir(parents=True,exist_ok=True)
+        for suffix in ('.pb.go', '_grpc.pb.go'):
+            shutil.copy2(proto_dir / (part + 'Protobuf' + suffix), generated)
     for notice in ('LICENSE', 'LICENSES/Apache-2.0.txt', 'LICENSES/bazil-fuse.txt', 'THIRD_PARTY_NOTICES.md'):
         dest = LIC / 'sysbox-compat' / notice
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -117,7 +114,9 @@ def rebuild_sysbox():
                                'effective_cc': run(['cc', '--version']).splitlines()[0],
                                'effective_ld': run(['ld', '--version']).splitlines()[0],
                                'effective_protoc': run(['protoc', '--version']),
-                               'protobuf_generator': LOCK['protobuf_generator'],
+                               'protobuf_generators': {
+                                   name: run([str(Path(generator_bin) / name), '--version'])
+                                   for name in LOCK['protobuf_generators']},
                                'standalone_build_scope': 'mgr built before patch application; fs and runc built from the same patched source tree'})
     builds = [('sysbox-mgr', 'idmapped_mnt netgo osusergo', '.'),
               ('sysbox-fs', FS_TAGS, './cmd/sysbox-fs'),
@@ -144,11 +143,11 @@ def rebuild_sysbox():
         flags=f"-buildid= -w -linkmode=external -extldflags '-static -Wl,-Map,{linkmap}' -X 'main.edition=Community Edition (CE)' -X main.version={LOCK['sysbox']} -X main.commitId={commit} -X main.builtAt=locked-source-build -X main.builtBy=michibiki.io"
         build_env=dict(env,GOFLAGS='-mod=mod -p=2') if generating else env
         subprocess.run(['go','build','-buildvcs=false','-trimpath','-tags',tags,'-ldflags',flags,'-o',str(target/component),package],cwd=source_root/component,env=build_env,check=True)
-        if component in ('sysbox-fs', 'sysbox-runc'):
-            version_output = run([str(target/component), '--version'])
-            if commit not in version_output:
-                raise RuntimeError(component + ' embedded integration identity mismatch')
-            integration_record[component.removeprefix('sysbox-') + '_version'] = version_output
+        version_output = run([str(target/component), '--version'])
+        fields = dict(re.findall(r'^[ \t]*(version|commit):[ \t]+(\S+)$', version_output, re.M))
+        if fields != {'version': LOCK['sysbox'], 'commit': commit}:
+            raise RuntimeError(component + ' embedded version or commit mismatch')
+        integration_record[component.removeprefix('sysbox-') + '_version'] = version_output
         for name in ('go.mod','go.sum'):
             file=source_root/component/name
             dest=SOURCES/'effective-modules'/component/name

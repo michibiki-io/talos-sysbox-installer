@@ -34,8 +34,8 @@ class ArchitectureTests(unittest.TestCase):
         for arch, machine in [('amd64', 'x86_64'), ('arm64', 'aarch64')]:
             path, lock = build.select_lock(target=arch)
             self.assertEqual(lock['architecture'], arch)
-            self.assertEqual(lock['talos'], '1.14.5')
-            self.assertEqual(lock['sysbox'], '0.7.1')
+            self.assertEqual(lock['talos'], '1.14.8')
+            self.assertEqual(lock['sysbox'], '0.7.2')
             self.assertEqual(clients.host_lock(machine)['test_tools'], lock['test_tools'])
             self.assertIn('linux_' + arch, lock['sysbox_package']['url'])
             for tool in lock['test_tools'].values():

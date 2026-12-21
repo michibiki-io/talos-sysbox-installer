@@ -1,7 +1,7 @@
 {
-  "talos": "1.14.5",
-  "kernel": "6.18.58",
-  "base_installer": "ghcr.io/siderolabs/installer-base:v1.14.5@sha256:e67128398bd33a640974f8cf6f8b68e4357bbf0cf92a4ee27e606b088b7c2b54",
+  "talos": "1.14.8",
+  "kernel": "6.18.67",
+  "base_installer": "ghcr.io/siderolabs/installer-base:v1.14.8@sha256:b153abe240d7fe58b274b45837a1ab0b688db3cbb98b6cace4820b8e84ccfbe0",
   "extensions": {
     "iscsi-tools": "ghcr.io/siderolabs/iscsi-tools:v0.2.0@sha256:584e1d106e424d3e17ddd43bddf892b386748f10d11a9fd024a358f0d42c0a2e",
     "util-linux-tools": "ghcr.io/siderolabs/util-linux-tools:2.42.2@sha256:f93f23e96b28e00228cf9a006a15c1648bd5975be989adb1bee6c05c046001a1",
@@ -9,19 +9,19 @@
   },
   "frameworks": {
     "talos": {
-      "ref": "v1.14.5",
-      "url": "https://codeload.github.com/siderolabs/talos/tar.gz/v1.14.5",
-      "sha256": "cb44b8cfcb73d300f8d50d94f075d68cb072a8ebff6d4d4b6ef5c4355a57dfc0"
+      "ref": "v1.14.8",
+      "url": "https://codeload.github.com/siderolabs/talos/tar.gz/v1.14.8",
+      "sha256": "f825827fec827cc35b6b3ddb3d2b99dbaf3c735078c772b9497d40d6d825a695"
     },
     "pkgs": {
-      "ref": "f4bda77bb9f8202cac8443a7284ce1c7aa129f38",
-      "url": "https://codeload.github.com/siderolabs/pkgs/tar.gz/f4bda77bb9f8202cac8443a7284ce1c7aa129f38",
-      "sha256": "0d042194b8b6227b4988f19c22a057fc3ad92b2c003c24edc044ed0d06de7443"
+      "ref": "192ef2589327f90619c521e8e6683786c444a1eb",
+      "url": "https://codeload.github.com/siderolabs/pkgs/tar.gz/192ef2589327f90619c521e8e6683786c444a1eb",
+      "sha256": "80f12a4c9fc33a1e30fb288cb67fea9f3b4acd8fa57f8d692511e64ee6feb762"
     },
     "tools": {
-      "ref": "8dad45ecea6483e25a3b680ed710e6cfa98c4534",
-      "url": "https://codeload.github.com/siderolabs/tools/tar.gz/8dad45ecea6483e25a3b680ed710e6cfa98c4534",
-      "sha256": "821eb535477e14c47338750ced3c466e8500ca50d0d886fd6aa1b1515c5babe7"
+      "ref": "8e313ce8b8d9da70369b7e290d09d5ab8562e4b6",
+      "url": "https://codeload.github.com/siderolabs/tools/tar.gz/8e313ce8b8d9da70369b7e290d09d5ab8562e4b6",
+      "sha256": "444d93c86d23d7ef473dcaad8c8354ce034e1fa6cc2e0ad09f0c88ffd689e383"
     },
     "talos-vmtoolsd": {
       "ref": "v1.5.1",
@@ -29,19 +29,19 @@
       "sha256": "8a3315a0fe94195969987e2610642054acc5ef052a0f382af38f73757f963e89"
     },
     "extensions": {
-      "ref": "8f25a2088a44a8bbb66b3a3d1f1233a13157f8f7",
-      "url": "https://codeload.github.com/siderolabs/extensions/tar.gz/8f25a2088a44a8bbb66b3a3d1f1233a13157f8f7",
-      "sha256": "80a81f53eee897e96c010d37aadc773bfc539a640a78a226e6585fb416da9752"
+      "ref": "66323c2929a140163e6cbdea379887f590daff32",
+      "url": "https://codeload.github.com/siderolabs/extensions/tar.gz/66323c2929a140163e6cbdea379887f590daff32",
+      "sha256": "0456b35c55a97bd5af0fbe12fe49254fe010eb0bbbd31294b9dd196423a70685"
     },
     "toolchain": {
-      "ref": "db58332f26bd9e4ee0f576f4a777dd1c6eac7350",
-      "url": "https://codeload.github.com/siderolabs/toolchain/tar.gz/db58332f26bd9e4ee0f576f4a777dd1c6eac7350",
-      "sha256": "9d59f6bc91deb441b7d62326cd45ccdd65b997aaba5064afaaa7c9d4aa5cb401"
+      "ref": "74055fa5434148ce1d4f1a6b165c19d4815b8109",
+      "url": "https://codeload.github.com/siderolabs/toolchain/tar.gz/74055fa5434148ce1d4f1a6b165c19d4815b8109",
+      "sha256": "d80c4470be234d8c8aa7b9223e3fee4d1c5a8f9ee42ad13a5d830c40cb509061"
     }
   },
   "sbom": {
-    "url": "https://github.com/siderolabs/talos/releases/download/v1.14.5/talos-amd64.spdx.json",
-    "sha256": "9325668ac7be7661b987e949393d1eaa76f455556bd62cb4834506eb5aa0fc65"
+    "url": "https://github.com/siderolabs/talos/releases/download/v1.14.8/talos-amd64.spdx.json",
+    "sha256": "e4544564e198a3d810b357f865bc12350644c1280822de2489e43419ba3fc7de"
   },
   "native_sources": [
     {
@@ -59,14 +59,14 @@
     {
       "component": "pkgs/containerd",
       "file": "containerd.tar.gz",
-      "url": "https://github.com/containerd/containerd/archive/refs/tags/v2.3.7.tar.gz",
-      "sha256": "5d973b7d239de0e4cb72f6d4bad348a1540a80f394beb03f84a868714b06706c"
+      "url": "https://github.com/containerd/containerd/archive/refs/tags/v2.3.8.tar.gz",
+      "sha256": "e57da2563c8cc40134cf0123c1acfa50eac33f564159baef1e0e3603f9280191"
     },
     {
       "component": "pkgs/cryptsetup",
       "file": "cryptsetup.tar.gz",
-      "url": "https://www.kernel.org/pub/linux/utils/cryptsetup/v2.8/cryptsetup-2.8.7.tar.gz",
-      "sha256": "a06d2418182e6c86695e75b9df48bc74a56ff24ec7dcbe8ab93c753e2d47b20d"
+      "url": "https://www.kernel.org/pub/linux/utils/cryptsetup/v2.8/cryptsetup-2.8.9.tar.gz",
+      "sha256": "c9b565f853e85e5915275cf33662160d599bd946592b551dab5100d0d5866bcf"
     },
     {
       "component": "pkgs/dosfstools",
@@ -95,8 +95,8 @@
     {
       "component": "pkgs/kernel/prepare",
       "file": "linux.tar.xz",
-      "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.58.tar.xz",
-      "sha256": "069b19f9032c4dac8149ae4b6520c35debca0f42a9f6d52ee55ba6ca9b818013"
+      "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.67.tar.xz",
+      "sha256": "5101aecb9198c8153f6915b5f5186333b8e5f01b7f19ae465f39c14dc3a0a54c"
     },
     {
       "component": "pkgs/kernel/prepare",
@@ -161,8 +161,8 @@
     {
       "component": "pkgs/lvm2",
       "file": "lvm2.tar.gz",
-      "url": "https://mirrors.kernel.org/sourceware/lvm2/LVM2.2.03.42.tgz",
-      "sha256": "352703ef5b72ebb22d4f250284a29b89fe64d4049c6bf64c693f9af486c8081e"
+      "url": "https://mirrors.kernel.org/sourceware/lvm2/LVM2.2.03.44.tgz",
+      "sha256": "42f829927d2d459f5733fcdb38a5bf2455a8b84072193092450a9c69d6596eca"
     },
     {
       "component": "pkgs/nftables",
@@ -173,8 +173,8 @@
     {
       "component": "pkgs/runc",
       "file": "runc.tar.xz",
-      "url": "https://github.com/opencontainers/runc/releases/download/v1.5.2/runc-1.5.2.tar.xz",
-      "sha256": "46eba094e45fc37d96a1b1dc150971fe8d076d6e23bae09dd35443141bed31a1"
+      "url": "https://github.com/opencontainers/runc/releases/download/v1.5.3/runc-1.5.3.tar.xz",
+      "sha256": "b46692550bfd6a6d69e15068d153446dfd401810809eecb767481fba90561b59"
     },
     {
       "component": "pkgs/systemd",
@@ -191,8 +191,8 @@
     {
       "component": "pkgs/libseccomp",
       "file": "libseccomp.tar.gz",
-      "url": "https://github.com/seccomp/libseccomp/releases/download/v2.6.0/libseccomp-2.6.0.tar.gz",
-      "sha256": "83b6085232d1588c379dc9b9cae47bb37407cf262e6e74993c61ba72d2a784dc"
+      "url": "https://github.com/seccomp/libseccomp/releases/download/v2.6.2/libseccomp-2.6.2.tar.gz",
+      "sha256": "6b845d352c6d7887d8d134c43d86850d40f5dcee11ad1675c18197ae4d869d42"
     },
     {
       "component": "pkgs/grub",
@@ -203,8 +203,8 @@
     {
       "component": "pkgs/liblzma",
       "file": "xz.tar.xz",
-      "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.3/xz-5.8.3.tar.xz",
-      "sha256": "fff1ffcf2b0da84d308a14de513a1aa23d4e9aa3464d17e64b9714bfdd0bbfb6"
+      "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz",
+      "sha256": "753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"
     },
     {
       "component": "tools/tools-libcap",
@@ -221,7 +221,7 @@
     {
       "component": "toolchain/toolchain-musl",
       "file": "musl.tar.gz",
-      "url": "https://www.musl-libc.org/releases/musl-1.2.6.tar.gz",
+      "url": "https://distfiles.alpinelinux.org/distfiles/v3.24/musl-1.2.6.tar.gz",
       "sha256": "d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a"
     },
     {
@@ -281,8 +281,8 @@
     {
       "component": "pkgs/libarchive",
       "file": "libarchive.tar.xz",
-      "url": "https://github.com/libarchive/libarchive/releases/download/v3.8.9/libarchive-3.8.9.tar.xz",
-      "sha256": "888c934f9d95648ecb9163dc8e23ab80a476ecb81a8f1154704a227b5b676dde"
+      "url": "https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz",
+      "sha256": "a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2"
     },
     {
       "component": "pkgs/libucontext",
@@ -310,23 +310,23 @@
     },
     {
       "component": "go-standard-library",
-      "file": "go1.26.10.src.tar.gz",
-      "url": "https://go.dev/dl/go1.26.10.src.tar.gz",
-      "sha256": "fd63e883ba2f2bfca93c1646b31ebef63e2b1e4d2b317c9789d976a68d81f36f"
+      "file": "go1.26.12.src.tar.gz",
+      "url": "https://go.dev/dl/go1.26.12.src.tar.gz",
+      "sha256": "7ba849c2d7d0c485c79be44670a3693106e6c16adb373d8d50f92f5bd1003c01"
     }
   ],
   "base_installers": {
-    "amd64": "ghcr.io/siderolabs/installer-base:v1.14.5@sha256:e67128398bd33a640974f8cf6f8b68e4357bbf0cf92a4ee27e606b088b7c2b54",
-    "arm64": "ghcr.io/siderolabs/installer-base:v1.14.5@sha256:7a612581a2c0ed1b1e912a6d0f42aef2515a00258b6e2621944f959aea30bb96"
+    "amd64": "ghcr.io/siderolabs/installer-base:v1.14.8@sha256:b153abe240d7fe58b274b45837a1ab0b688db3cbb98b6cace4820b8e84ccfbe0",
+    "arm64": "ghcr.io/siderolabs/installer-base:v1.14.8@sha256:d006b89526acbea29f6052ce314c2100835c3bb0dd0d20f1f1a51d29c205ac53"
   },
   "sboms": {
     "amd64": {
-      "url": "https://github.com/siderolabs/talos/releases/download/v1.14.5/talos-amd64.spdx.json",
-      "sha256": "9325668ac7be7661b987e949393d1eaa76f455556bd62cb4834506eb5aa0fc65"
+      "url": "https://github.com/siderolabs/talos/releases/download/v1.14.8/talos-amd64.spdx.json",
+      "sha256": "e4544564e198a3d810b357f865bc12350644c1280822de2489e43419ba3fc7de"
     },
     "arm64": {
-      "url": "https://github.com/siderolabs/talos/releases/download/v1.14.5/talos-arm64.spdx.json",
-      "sha256": "7a60d3487ea1bd351ec752d04adfd4ba56b939b29d22f90c2cca7d9200d898c3"
+      "url": "https://github.com/siderolabs/talos/releases/download/v1.14.8/talos-arm64.spdx.json",
+      "sha256": "49f4fa59a627ed6b5454f3c602eabb498888455957a32bdbc68b5478ec31f7b9"
     }
   }
 }
