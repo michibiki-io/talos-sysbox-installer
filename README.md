@@ -113,7 +113,7 @@ talosctl --talosconfig CONFIG --context CONTEXT --endpoints ENDPOINT --nodes NOD
 
 Review the output and target before applying. The generator refuses an existing handler and an existing output file; output mode is 0600. The acknowledgement covers customizations outside the supplied fragment, which this offline generator cannot inspect. Talos automatically restarts CRI when its customization changes, so apply it within the authorized disposable/maintenance scope and verify service recovery. The handler retains `io.containerd.runc.v2`, `/etc/cri/conf.d/base-spec.json`, `/usr/local/bin/sysbox-runc` and `SystemdCgroup=false`. Its name is `sysbox-runc`; the default runtime remains unchanged.
 
-The older `machine.files` generator/flags are replaced. That registration route is UNRUN on 1.14.5; reconcile/remove its Sysbox definition before using the named document. Existing-cluster migration, rollback and reboot procedures are not validated by this change.
+The older `machine.files` generator/flags are replaced. That registration route is UNRUN on 1.14.8; reconcile/remove its Sysbox definition before using the named document. Existing-cluster migration, rollback and reboot procedures are not validated by this change.
 
 With an explicit kubeconfig and context, apply [RuntimeClass](examples/runtimeclass.yaml), then create [the Docker Pod](examples/docker.yaml) in an authorized namespace.
 The namespace must admit this workload's user-namespace root capabilities; it is not a Restricted Pod Security workload.
@@ -338,7 +338,7 @@ handler は `io.containerd.runc.v2`、`/etc/cri/conf.d/base-spec.json`、`/usr/l
 既定 runtime の選択は変更しません。
 
 旧 `machine.files` 用の生成器と flag は置き換えました。
-旧方式は 1.14.5 では UNRUN です。
+旧方式は 1.14.8 では UNRUN です。
 名前付き document を使う前に、旧方式の Sysbox 定義を照合して取り除き、重複を避けます。
 既存クラスタの移行、ロールバック、再起動の運用は今回の検証対象外です。
 
