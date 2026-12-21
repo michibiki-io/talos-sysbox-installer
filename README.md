@@ -69,7 +69,7 @@ Select an existing Buildx instance with `--builder NAME`.
 
 | Image | Extension set |
 | --- | --- |
-| `ghcr.io/michibiki-io/talos-sysbox-extension` | Sysbox 0.7.1 and supervised privileged node backends |
+| `ghcr.io/michibiki-io/talos-sysbox-extension` | Sysbox 0.7.2 and supervised privileged node backends |
 | `ghcr.io/michibiki-io/talos-sysbox-installer-standard` | Sysbox, iscsi-tools, util-linux-tools |
 | `ghcr.io/michibiki-io/talos-sysbox-installer-vmware` | Standard set plus vmtoolsd-guest-agent |
 
@@ -88,7 +88,7 @@ The VMware agent is reserved for the VMware variant.
 Build and source-inventory JSON use stable key ordering. Fixed inputs and repeatable runtime payloads do not guarantee identical OCI/image digests across builders: image/layer timestamps and exporter details may differ. Preserve original release archives for retries rather than rebuilding an existing version tag.
 Locked archive and Go-module downloads use at most three attempts for selected transient network failures, retaining the same URLs and checksum verification. Authentication, certificate verification and checksum errors fail immediately. Only verified archive bytes enter the build cache.
 Use the same `--lock FILE` for either runtime validation runner; the selected lock is included as `project/versions.lock.json` in the corresponding-source archive.
-Talos and talosctl target 1.14.5. `test_tools.outer_kubectl` pins kubectl 1.37.1 for the outer Kubernetes 1.37.1 API; `test_tools.kubectl` pins kubectl 1.35.2 for nested kind 1.35.0. Docker 27.5.1, kind 0.31.0 and Helm 3.19.0 retain their pins because this combination passed the native amd64 feasibility spike. This does not replace final-build validation. Host clients use the executor architecture, while nested tools use the target-node architecture.
+Talos and talosctl target 1.14.8. `test_tools.outer_kubectl` pins kubectl 1.37.1 for the outer Kubernetes 1.37.1 API; `test_tools.kubectl` pins kubectl 1.35.2 for nested kind 1.35.0. Docker 27.5.1, kind 0.31.0 and Helm 3.19.0 retain their pins because this combination passed the native amd64 feasibility spike. This does not replace final-build validation. Host clients use the executor architecture, while nested tools use the target-node architecture.
 CI sends fork PRs to GitHub-hosted runners. A configured `ACTIONS_RUNNER` or `ACTIONS_RUNNER_ARM64` override for trusted branches must identify a disposable, isolated runner with no production credentials or workloads.
 Any new Talos release requires explicit compatibility validation before changing the manifest constraint.
 
@@ -100,7 +100,7 @@ Choose the VMware installer only on VMware: the upstream agent restarts continuo
 New-node installation uses `machine.install.image` in the operator's private Talos machine configuration.
 This repository supplies no cluster credentials or embedded machine config.
 
-Fresh Talos 1.14.5 registration uses a named `CRICustomizationConfig` and a `SysctlConfig` enabling user namespaces. This sysctl applies node-wide. Stock `user.max_user_namespaces=0` prevents Sysbox manager startup; the generated configuration sets 11255 (override with `--max-user-namespaces`). Retain `SecurityProfileConfig.workloadIsolation=true`; the generator does not change that setting.
+Fresh Talos 1.14.8 registration uses a named `CRICustomizationConfig` and a `SysctlConfig` enabling user namespaces. This sysctl applies node-wide. Stock `user.max_user_namespaces=0` prevents Sysbox manager startup; the generated configuration sets 11255 (override with `--max-user-namespaces`). Retain `SecurityProfileConfig.workloadIsolation=true`; the generator does not change that setting.
 
 Inspect all existing CRI customizations, including legacy `/etc/cri/conf.d/20-customization.part`, and confirm there is no `sysbox` named document or `sysbox-runc` handler. Named documents are merged in memory; inspect active MachineConfig (`get machineconfig v1alpha1`, namespace `config`) and the rendered `/etc/cri/conf.d/cri.toml`, rather than expecting a physical named `.part` file. An unqualified MachineConfig query may also return the separate persistent resource. Supply the relevant current TOML fragment for duplicate-handler preflight; an empty file is appropriate only after confirming fresh registration. The output adds only the Sysbox handler and leaves other fragments/default handlers intact:
 
@@ -124,7 +124,7 @@ The validated design does not require Podman, manual cgroup delegation, a sysfs 
 
 ### Upgrades and rollback
 
-The following are general operator considerations, **UNRUN for existing-node upgrade/rollback paths on Talos 1.14.5**. This change validates fresh runtime configuration on an authorized sandbox, not a production migration path.
+The following are general operator considerations, **UNRUN for existing-node upgrade and rollback on Talos 1.14.8**.
 
 Installed extensions are not automatically carried over by Talos upgrades.
 The selected installer must include **every extension the node still needs**, including extensions beyond this repository's default set.
@@ -140,9 +140,9 @@ Removing Sysbox requires migrating/deleting opted-in workloads and removing its 
 
 ### Sysbox Compat integration
 
-The installer builds the Sysbox 0.7.1 compatibility source pinned by [sysbox-compat-nix v0.3.0](https://github.com/michibiki-io/sysbox-compat-nix/releases/tag/v0.3.0). The renamed `sysbox-compat` repository publishes source without its own release tags. [The integration lock](build/sysbox-compat.lock.json) records the exact source revision and archive SHA-256.
+The installer builds the Sysbox 0.7.2 integration from the pinned [sysbox-compat main commit](https://github.com/michibiki-io/sysbox-compat/tree/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db). [The integration lock](build/sysbox-compat.lock.json) records the exact source revision and archive SHA-256.
 
-The extension ships patched `sysbox-fs` and `sysbox-runc` with both static mount helpers. It keeps upstream `sysbox-mgr`. The standard build includes nested FUSE overlay mount support and scoped Cilium perf/JIT compatibility without `SYSBOX_EXPERIMENT_PERF_OUTPUT`. The installer does not provision BPF delegation or job registration. The separate Cilium warning Agent is not included. [Build inputs, host requirements and probe verification](docs/sysbox-compat.md)
+The extension ships patched `sysbox-fs` and `sysbox-runc` with both static mount helpers. It builds upstream `sysbox-mgr` and its local dependencies from the revisions recorded by the Sysbox v0.7.2 tag. The standard build includes nested FUSE overlay mount support and scoped Cilium perf/JIT compatibility without `SYSBOX_EXPERIMENT_PERF_OUTPUT`. The installer does not provision BPF delegation or job registration. The separate Cilium warning Agent is not included. [Build inputs, host requirements and probe verification](docs/sysbox-compat.md)
 
 Native build and unit-test results do not establish runtime support on Talos. The [Issue #19 runtime results](docs/test-evidence/issue-19-native.json) and [79 proc/sysfs checks](docs/test-evidence/issue-19-native-proc.json) apply only to the previous binaries.
 
@@ -161,9 +161,9 @@ Manager runs with `--disable-shiftfs`; helper rootfs identifies itself as Talos.
 
 ### Validation and compatibility
 
-The manifest targets **Talos 1.14.5**, Sysbox 0.7.1 and the selected amd64/arm64 target.
+The manifest targets **Talos 1.14.8**, Sysbox 0.7.2 and the selected amd64/arm64 target.
 The native amd64 feasibility baseline is kernel 6.18.58-talos, outer Kubernetes 1.37.1 and containerd 2.3.7, with workload isolation enabled. [Spike evidence](docs/test-evidence/issue-19-spike.json) uses unchanged published Sysbox binaries with an experimental supervisor and is not final-build evidence.
-Validation uses pinned talosctl 1.14.5 and outer kubectl 1.37.1; nested kind uses kind 0.31.0, kindest/node 1.35.0, kubectl 1.35.2, Docker 27.5.1 and Helm 3.19.0.
+Validation uses pinned talosctl 1.14.8 and outer kubectl 1.37.1; nested kind uses kind 0.31.0, kindest/node 1.35.0, kubectl 1.35.2, Docker 27.5.1 and Helm 3.19.0.
 For Issue #19, the rebuilt local Standard amd64 candidate passed installation/reboot, fresh runtime configuration after removing spike-only settings, all 79 proc/sysfs checks, owned mgr/fs restart followed by Docker/privileged child/kind/Helm/internal DNS-TCP/upstream DNS, container recreation and ordinary-Pod security checks. [Native evidence](docs/test-evidence/issue-19-native.json) binds installed hashes and results to producer source inputs; a changed build requires new validation. This was a configuration reset on an existing sandbox, not a fresh OS installation or production upgrade-path test. Owned namespaces and RuntimeClass were removed; sysboxfs had no residual directories. Three separate proc/sysfs fixtures remain UNRUN.
 Arm64, SELinux enforcing and VMware guest-agent runtime behavior are unvalidated unless release-specific evidence explicitly records them.
 
@@ -223,7 +223,7 @@ This repository does not add authentication settings or buy credentials/credits.
 
 Releases attach image digests, effective inputs, package/source checksums and corresponding sources.
 The extension retains third-party license texts, package copyright files and applicable NOTICE files under `/usr/local/share/licenses/talos-sysbox`.
-`sources.tar.gz` includes matching Sysbox/ctr sources, Talos 1.14.5 and Linux 6.18.58 sources, the official iSCSI/util-linux extensions, the VMware-only guest agent, checksum-verified Go modules, and matching Ubuntu source packages. The pinned SideroLabs Talos/pkgs/extensions/tools/toolchain repositories provide kernel configuration, patches and rebuild recipes. `build/official-sources.lock.json` binds this inventory to the installer and extension digests; changing those pins requires a matching source inventory update. All three images use this common source bundle, with the VMware agent present only in the VMware installer. The pinned catalogue is checked before assembly. ctr is rebuilt from vendored sources with CGO disabled, and its Go build information is recorded. Sources are attached before image publication; distribute it alongside the binaries and keep it available for the corresponding release.
+`sources.tar.gz` includes matching Sysbox/ctr sources, Talos 1.14.8 and Linux 6.18.67 sources, the official iSCSI/util-linux extensions, the VMware-only guest agent, checksum-verified Go modules, and matching Ubuntu source packages. The pinned SideroLabs Talos/pkgs/extensions/tools/toolchain repositories provide kernel configuration, patches and rebuild recipes. `build/official-sources.lock.json` binds this inventory to the installer and extension digests; changing those pins requires a matching source inventory update. All three images use this common source bundle, with the VMware agent present only in the VMware installer. The pinned catalogue is checked before assembly. ctr is rebuilt from vendored sources with CGO disabled, and its Go build information is recorded. Sources are attached before image publication; distribute it alongside the binaries and keep it available for the corresponding release.
 The project MIT license does not replace Apache-2.0, BSD, GPL or LGPL licenses of bundled software.
 For new or incomplete releases the publish job starts an isolated classic Docker daemon before loading archives, and uses that daemon through publication. Completed-release verification does not start it. If `ACTIONS_RUNNER` selects a self-hosted publisher, that runner must be able to start the pinned job-local Docker Engine. The PR smoke test runs on GitHub-hosted Ubuntu and does not verify a self-hosted runner. Registry login and `publish.py --preflight-only` check the classic Docker image store, loaded archive config digests and all existing tags before staging a release. Auth/transport failures stop without creating a release. Configuration digests come from saved archive config bytes, not Docker image IDs; a containerd image store is explicitly unsupported for a fresh or resumed push.
 The release retains `extension.tar`, `standard-image.tar` and `vmware-image.tar`, plus `probe-image.tar` when selected, with whole-archive SHA-256 values in `images.json`. All original archives, matching sources and provenance are attached to a draft before `images.json` is attached last as its completion marker. Only an incomplete draft without that marker can have its unfinished assets replaced. Matching source assets are made public before any GHCR push, including later releases whose packages are already public.
@@ -242,7 +242,7 @@ LGPL library replacement remains possible by rebuilding the helper rootfs from t
 | VMware agent restarts on bare metal | Select the standard installer during an approved upgrade. |
 | Anonymous GHCR check fails | Confirm package visibility with the owner; publishing credentials do not prove anonymous access. |
 
-Public upstream references: [Sysbox release](https://github.com/nestybox/sysbox/releases/tag/v0.7.1), [Sysbox design](https://github.com/nestybox/sysbox/blob/v0.7.1/docs/user-guide/design.md), [Talos extension services](https://docs.siderolabs.com/talos/v1.14/build-and-extend-talos/custom-images-and-development/extension-services), [official extensions](https://github.com/siderolabs/extensions), [VMware agent](https://github.com/siderolabs/talos-vmtoolsd), [Ubuntu snapshots](https://snapshot.ubuntu.com/).
+Public upstream references: [Sysbox release](https://github.com/nestybox/sysbox/releases/tag/v0.7.2), [Sysbox design](https://github.com/nestybox/sysbox/blob/v0.7.2/docs/user-guide/design.md), [Talos extension services](https://docs.siderolabs.com/talos/v1.14/build-and-extend-talos/custom-images-and-development/extension-services), [official extensions](https://github.com/siderolabs/extensions), [VMware agent](https://github.com/siderolabs/talos-vmtoolsd), [Ubuntu snapshots](https://snapshot.ubuntu.com/).
 
 ## 日本語
 
@@ -285,7 +285,7 @@ runtime 検証 runner にも同じ `--lock FILE` を指定します。対応ソ�
 URL と checksum 検証を維持し、認証、証明書検証、checksum のエラーでは直ちに停止します。
 アーカイブのキャッシュには、検証済みの内容だけを保存します。
 
-Talos と talosctl は 1.14.5、外側 Kubernetes は 1.37.1 を対象にします。
+Talos と talosctl は 1.14.8、外側 Kubernetes は 1.37.1 を対象にします。
 `test_tools.outer_kubectl` は外側 API 用の kubectl 1.37.1、`test_tools.kubectl` は内側 kind 1.35.0 用の kubectl 1.35.2 です。
 Docker 27.5.1、kind 0.31.0、Helm 3.19.0 は native amd64 の spike で組み合わせを確認したため固定版を維持します。
 spike の成功は最終成果物の検証を代替しません。
@@ -317,7 +317,7 @@ VMware agent は VMware 以外で失敗して再起動するため、VMware 版�
 新規ノードの `machine.install.image` は運用者の非公開 machine config に設定します。
 このリポジトリはクラスタ認証情報や埋め込み設定を提供しません。
 
-Talos 1.14.5 の新規 runtime 登録には、名前付き `CRICustomizationConfig` と user namespace を有効にする `SysctlConfig` を使います。
+Talos 1.14.8 の新規 runtime 登録には、名前付き `CRICustomizationConfig` と user namespace を有効にする `SysctlConfig` を使います。
 この sysctl はノード全体に適用されます。
 既定値 `user.max_user_namespaces=0` では manager が起動できないため、生成する設定は 11255 にします。
 必要な値は `--max-user-namespaces` で指定できます。
@@ -351,8 +351,7 @@ user namespace 内の root capability を許可できる namespace が必要で�
 
 ### 更新とロールバック
 
-以下は一般的な運用上の確認事項で、Talos 1.14.5 の既存ノード更新とロールバックの経路は UNRUN です。
-今回確認するのは許可された sandbox での新規 runtime 設定です。
+以下は一般的な運用上の確認事項で、Talos 1.14.8 の既存ノード更新とロールバックの経路は UNRUN です。
 
 Talos の更新では、既存 extension は自動で引き継がれません。
 次の installer に、ノードが必要とする extension をすべて含めてください。
@@ -369,9 +368,9 @@ Sysbox の削除は、使用中の Pod の移行と handler と RuntimeClass の
 
 ### Sysbox Compat の取り込み
 
-[sysbox-compat-nix v0.3.0](https://github.com/michibiki-io/sysbox-compat-nix/releases/tag/v0.3.0) が固定した Sysbox 0.7.1 向け互換ソースをビルドします。改名後の `sysbox-compat` はソースを公開していますが、独自のリリースタグはありません。取り込んだコミットとアーカイブの SHA-256 は[取り込みロック](build/sysbox-compat.lock.json)に記録しています。
+Sysbox 0.7.2 向けの互換ソースを、[sysbox-compat の main の固定コミット](https://github.com/michibiki-io/sysbox-compat/tree/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db)からビルドします。コミットとアーカイブの SHA-256 は[取り込みロック](build/sysbox-compat.lock.json)に記録しています。
 
-パッチ済みの `sysbox-fs` と `sysbox-runc` を、静的リンクしたマウントヘルパー2個とともに同梱します。`sysbox-mgr` は上流版を維持します。標準ビルドには入れ子の FUSE overlay マウントへの対応と、認可範囲を限定した Cilium perf/JIT 互換が含まれ、`SYSBOX_EXPERIMENT_PERF_OUTPUT` は不要です。BPF の委譲とジョブ登録は installer が行いません。別配布の Cilium warning Agent も同梱しません。[ビルド入力、ホスト要件、probe の検証方法](docs/sysbox-compat.md)
+パッチ済みの `sysbox-fs` と `sysbox-runc` を、静的リンクしたマウントヘルパー2個とともに同梱します。`sysbox-mgr` とローカル依存ソースは、上流の Sysbox v0.7.2 タグに記録されたコミットからビルドします。標準ビルドには入れ子の FUSE overlay マウントへの対応と、認可範囲を限定した Cilium perf/JIT 互換が含まれ、`SYSBOX_EXPERIMENT_PERF_OUTPUT` は不要です。BPF の委譲とジョブ登録は installer が行いません。別配布の Cilium warning Agent も同梱しません。[ビルド入力、ホスト要件、probe の検証方法](docs/sysbox-compat.md)
 
 ビルドやユニットテストの成功だけでは、Talos 上での実動作を確認したことにはなりません。[Issue #19 の実測](docs/test-evidence/issue-19-native.json)と[proc/sysfs 79項目の結果](docs/test-evidence/issue-19-native-proc.json)は、更新前のバイナリに対する証跡です。
 
@@ -393,7 +392,7 @@ manager は `--disable-shiftfs` を使用し、helper rootfs の os-release は 
 
 ### 検証と互換性
 
-manifest の対象は Talos 1.14.5、Sysbox 0.7.1 と、選択した amd64／arm64 です。
+manifest の対象は Talos 1.14.8、Sysbox 0.7.2 と、選択した amd64／arm64 です。
 native amd64 spike の基準は kernel 6.18.58-talos、外側 Kubernetes 1.37.1、containerd 2.3.7、workloadIsolation=true です。
 [spike の証跡](docs/test-evidence/issue-19-spike.json) は公開済み Sysbox バイナリと試作用 supervisor の記録で、最終成果物の成功証拠とは区別します。
 検証ツールと workload の固定版は英語節にあります。
@@ -449,7 +448,7 @@ PR build は read-only 権限で、公開用資格情報を渡しません。
 
 リリースにはイメージ digest、実際の入力、package/source checksum、対応ソースを添付します。
 extension image の `/usr/local/share/licenses/talos-sysbox` に第三者ライセンス、copyright、該当 NOTICE を保持します。
-`sources.tar.gz` は Sysbox/ctr、Talos 1.14.5、Linux 6.18.58、公式 iSCSI/util-linux extension、VMware 版専用の guest agent、checksum 検証済み Go module、Ubuntu source package を含みます。固定した SideroLabs の Talos/pkgs/extensions/tools/toolchain リポジトリに kernel 設定・patch・再ビルド recipe が含まれます。`build/official-sources.lock.json` で image digest と対応させ、image pin の変更時には source inventory も更新します。3イメージで共通の source bundle を使い、VMware agent の binary は VMware installer のみに含みます。組み立て前に固定 catalogue と照合します。ctr は vendor source から CGO 無効で再ビルドし、Go build 情報を記録します。binary 公開前に source asset を添付し、各 binary リリースと一緒に配布して利用可能な状態を維持します。
+`sources.tar.gz` は Sysbox/ctr、Talos 1.14.8、Linux 6.18.67、公式 iSCSI/util-linux extension、VMware 版専用の guest agent、checksum 検証済み Go module、Ubuntu source package を含みます。固定した SideroLabs の Talos/pkgs/extensions/tools/toolchain リポジトリに kernel 設定・patch・再ビルド recipe が含まれます。`build/official-sources.lock.json` で image digest と対応させ、image pin の変更時には source inventory も更新します。3イメージで共通の source bundle を使い、VMware agent の binary は VMware installer のみに含みます。組み立て前に固定 catalogue と照合します。ctr は vendor source から CGO 無効で再ビルドし、Go build 情報を記録します。binary 公開前に source asset を添付し、各 binary リリースと一緒に配布して利用可能な状態を維持します。
 リポジトリの MIT は同梱物の Apache-2.0、BSD、GPL、LGPL を置き換えません。
 新規または未完了のリリースでは、アーカイブを読み込む前に公開ジョブ専用の classic Docker デーモンを起動し、公開まで同じデーモンを使います。公開済みリリースの再検証では起動しません。 `ACTIONS_RUNNER` で self-hosted の公開ランナーを指定する場合は、固定版の Docker Engine をジョブ専用に起動できることが前提です。PR のスモークテストは GitHub-hosted Ubuntu で実行し、self-hosted 環境の動作は確認しません。registry login と `publish.py --preflight-only` により、release を作る前に classic Docker image store、読み込んだ archive の config digest、全既存 tag を確認します。認証・通信の失敗時は release を作りません。configuration digest は Docker image ID ではなく保存済み archive の config bytes から計算し、新規／復旧時の push で containerd image store は明示的に拒否します。
 release に `extension.tar`・`standard-image.tar`・`vmware-image.tar` と、選択時の `probe-image.tar` を保持し、archive 全体の SHA-256 を `images.json` に記録します。元の archive・対応ソース・provenance を draft に全件添付した後、最後に `images.json` を完了 marker として添付します。marker のない未完成 draft の途中 asset だけ置換できます。既に package が public の後続リリースも含め、全 GHCR push の前に対応ソースを公開します。

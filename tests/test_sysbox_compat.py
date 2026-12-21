@@ -67,13 +67,13 @@ class Integration(unittest.TestCase):
 
     def fixture(self, work):
         root = Path(work)
-        manifest = {'schema_version': 1, 'upstream_tag': 'v0.7.1',
+        manifest = {'schema_version': 2, 'upstream_tag': 'v' + self.versions['sysbox'],
                     'components': {name: {'repository': 'https://github.com/nestybox/' + ('fuse' if name == 'fuse' else component) + '.git',
                           'revision': (self.versions['sources']['sysbox'] if name == 'root' else self.versions['sysbox_components'][component])['commit']}
                          for name, component in {'root': 'sysbox', 'fs': 'sysbox-fs', 'runc': 'sysbox-runc',
                            'ipc': 'sysbox-ipc', 'libs': 'sysbox-libs', 'fuse': 'sysbox-fs/bazil'}.items()},
                     'builder': 'golang:1.27.2-trixie@sha256:47667934874913a449b96faa7ef4777fa285d9ec29126ee80ed61c45b7cccf0e',
-                    'generator': 'github.com/golang/protobuf/protoc-gen-go@v1.3.5', 'source_sha256': {}}
+                    'generators': self.versions['protobuf_generators'].copy(), 'source_sha256': {}}
         for name in ('build', 'helper', 'patches'): (root / name).mkdir()
         (root / 'helper/proc-mount-helper.c').write_text('10 requester thread pidfd; trusted parent-user launcher; supported proc flags')
         changed = ('sysbox-fs/nsenter/event.go', 'sysbox-fs/nsenter/eventService.go', 'sysbox-fs/seccomp/mount.go',
@@ -105,8 +105,8 @@ class Integration(unittest.TestCase):
                 if failure == 'builder': manifest['builder'] = 'future'
                 if failure == 'revision': manifest['components']['fs']['revision'] = 'a' * 40
                 if failure == 'hash': manifest['source_sha256']['helper/proc-mount-helper.c'] = 'b' * 64
-                if failure == 'schema': manifest['schema_version'] = 2
-                if failure == 'generator': manifest['generator'] = 'future'
+                if failure == 'schema': manifest['schema_version'] = 1
+                if failure == 'generator': manifest['generators']['protoc-gen-go-grpc'] = 'future'
                 if failure == 'scope':
                     patch = root / 'patches/proc-transfer.patch'
                     patch.write_text(patch.read_text().replace('sysbox-fs/nsenter/event.go', 'sysbox-mgr/main.go'))
@@ -171,12 +171,12 @@ class Integration(unittest.TestCase):
 
     def test_production_inputs_match_reviewed_standard_release(self):
         expected = {'helper/proc-mount-helper.c': 'aba64dfae89810f9ba08de7c94f1aae5745c26821446db81de7528f719d6e3fb',
-                    'patches/proc-transfer.patch': 'd7a6b3962fe4d58eeed0537660f226d3542bccb71dc0c29c8069b5d61fe88838',
+                    'patches/proc-transfer.patch': '3c7259d928fab6bf01627a338224b6a90a2f7faf144630b743e07aab26394b3c',
                     'helper/sysfs-mount-helper.c': '1c0319b8e9ab67418a70c579ba880772ae00cb15b0bda0d1b26fafdfe2e3760b',
                     'helper/fuse-mount-lookup.h': '6f77ae66c662c511bddadbf487f5c4f652433f4f4f8f1522c8ae6fe7985ef930',
-                    'patches/sysfs-transfer.patch': '6880096cc27c9709621f7125786a4f7d4c1234bff2109a35c008cca3711ab3de',
-                    'patches/fuse-overlay-mount.patch': 'bd2f4c1a737af8610bba37131d8e9755121e5df9fc145b68fa6ab049958ea4b6',
-                    'patches/cilium-bpf-lab.patch': 'e106bdcd1b6df1ea528ab0e9cbbdcf3591c1eb1379ab93947db4fae8240e1da9'}
+                    'patches/sysfs-transfer.patch': 'a30f3ae4232d15549701f6f58dc4dbde3891210374c667975f6fb075afd322b5',
+                    'patches/fuse-overlay-mount.patch': '1a1e6eba99cb0616e3ab2406f41a603b5463bf53d0ce2eaa51029130bec27cbd',
+                    'patches/cilium-bpf-lab.patch': 'f54d0ce0d3aa3009b8677b86cd3aa56daf18ac2f1b4f9aea205996f9e2823753'}
         self.assertEqual({name: self.lock['input_sha256'][name] for name in p.PRODUCTION_INPUTS}, expected)
 
 
